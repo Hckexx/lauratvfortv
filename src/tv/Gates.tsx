@@ -17,12 +17,12 @@ function Message({ title, body, children }: { title: string; body: string; child
   return (
     <div
       data-focus-trap="true"
-      className="fixed inset-0 z-50 bg-[#090b0f]/88 flex items-center justify-center p-11"
+      className="fixed inset-0 z-50 bg-[#08090d]/88 flex items-center justify-center p-8"
     >
-      <div className="w-full max-w-[640px] bg-[#12161f] rounded-xl p-9 ring-1 ring-white/12 shadow-2xl">
-        <h2 className="font-display text-white text-[26px] font-bold mb-3">{title}</h2>
-        <p className="text-[#9ca3af] text-[15px] leading-relaxed whitespace-pre-line">{body}</p>
-        <div className="flex flex-wrap items-center mt-7">{children}</div>
+      <div className="w-full max-w-[500px] bg-[var(--lt-bg-surface)] rounded-lg p-6 ring-1 ring-white/12 shadow-2xl">
+        <h2 className="font-display text-white text-[19px] font-bold mb-2">{title}</h2>
+        <p className="text-[#9ca3af] text-[13px] leading-relaxed whitespace-pre-line">{body}</p>
+        <div className="flex flex-wrap items-center mt-5">{children}</div>
       </div>
     </div>
   );
@@ -69,7 +69,7 @@ export function Gates({ children }: { children: React.ReactNode }) {
   if (block.kind === 'maintenance') {
     return (
       <Message title={block.a.title} body={block.a.message}>
-        <Button primary preferred label={busy ? 'Checking…' : 'Try again'} onPress={() => void check()} />
+        <Button small primary preferred label={busy ? 'Checking…' : 'Try again'} onPress={() => void check()} />
       </Message>
     );
   }
@@ -87,12 +87,12 @@ export function Gates({ children }: { children: React.ReactNode }) {
             href={r.link}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center min-w-[144px] h-12 px-6 rounded-[24px] bg-[#e5b869] text-[#0d0f12] font-semibold mr-3 mb-2 hover:bg-[#f0c77e]"
+            className="inline-flex items-center justify-center min-w-[124px] h-9 px-4 rounded-md bg-[var(--lt-accent)] text-[#08090d] text-[12.5px] font-semibold mr-2.5 mb-1.5"
           >
             Open download link
           </a>
         ) : null}
-        <Button preferred={!r.link} label="Check again" onPress={() => void check()} />
+        <Button small preferred={!r.link} label="Check again" onPress={() => void check()} />
       </Message>
     );
   }
@@ -102,6 +102,7 @@ export function Gates({ children }: { children: React.ReactNode }) {
       {block.kind === 'notice' ? (
         <Message title={block.a.title} body={block.a.message}>
           <Button
+            small
             primary
             preferred
             label="OK"

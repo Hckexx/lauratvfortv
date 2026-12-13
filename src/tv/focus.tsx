@@ -122,18 +122,15 @@ function moveSpatialFocus(dir: 'left' | 'right' | 'up' | 'down'): boolean {
       perp = Math.abs(dx);
     }
 
-    // Keep Left/Right strictly inside the same visual row unless crossing into/out of the side rail
     const targetRow = el.dataset.rowId;
     const targetZone = el.dataset.zone;
     if ((dir === 'left' || dir === 'right') && curRow && targetRow && curRow !== targetRow) {
       continue;
     }
 
-    // Penalize large off-axis jumps so horizontal rows stay locked horizontally
     const perpWeight = dir === 'left' || dir === 'right' ? 4.2 : 2.1;
     let score = primary + perp * perpWeight;
 
-    // Slight affinity when staying in the same row or returning to active rail tab
     if (curRow && targetRow === curRow) score *= 0.72;
     if (dir === 'left' && curZone !== 'rail' && targetZone === 'rail' && el.dataset.activeTab === 'true') {
       score *= 0.55;
@@ -157,27 +154,48 @@ function moveSpatialFocus(dir: 'left' | 'right' | 'up' | 'down'): boolean {
 export function TvCursorProvider({ children }: { children: React.ReactNode }) {
   const [enabled, setEnabledState] = React.useState(false);
   const [clicking, setClicking] = React.useState(false);
+  const [idleDim, setIdleDim] = React.useState(false);
   const prefs = usePlaybackPrefs();
 
   const posRef = React.useRef({ x: 640, y: 360 });
   const dotRef = React.useRef<HTMLDivElement>(null);
   const heldRef = React.useRef({ left: false, right: false, up: false, down: false });
   const holdStartRef = React.useRef(0);
+  const idleTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const speedRef = React.useRef<CursorSpeed>(prefs.cursorSpeed);
   speedRef.current = prefs.cursorSpeed;
 
-  const setEnabled = React.useCallback((v: boolean) => {
-    cursorEnabledGlobal = v;
-    setEnabledState(v);
-    if (v && typeof window !== 'undefined') {
-      posRef.current = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5 };
-      heldRef.current = { left: false, right: false, up: false, down: false };
-    }
+  const pokeCursor = React.useCallback(() => {
+    setIdleDim(false);
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = setTimeout(() => setIdleDim(true), 2200);
   }, []);
+
+  const setEnabled = React.useCallback(
+    (v: boolean) => {
+      cursorEnabledGlobal = v;
+      setEnabledState(v);
+      if (v && typeof window !== 'undefined') {
+        posRef.current = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5 };
+        heldRef.current = { left: false, right: false, up: false, down: false };
+        pokeCursor();
+      } else if (idleTimerRef.current) {
+        clearTimeout(idleTimerRef.current);
+      }
+    },
+    [pokeCursor],
+  );
 
   const toggle = React.useCallback(() => {
     setEnabled(!cursorEnabledGlobal);
   }, [setEnabled]);
+
+  React.useEffect(
+    () => () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    },
+    [],
+  );
 
   useBackHandler(() => {
     if (!cursorEnabledGlobal) return false;
@@ -185,7 +203,6 @@ export function TvCursorProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, true);
 
-  // Global D-pad spatial navigation when cursor is OFF, plus M/ContextMenu cursor toggle
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -202,23 +219,28 @@ export function TvCursorProvider({ children }: { children: React.ReactNode }) {
           e.preventDefault();
           if (!heldRef.current.left) holdStartRef.current = performance.now();
           heldRef.current.left = true;
+          pokeCursor();
         } else if (e.key === 'ArrowRight') {
           e.preventDefault();
           if (!heldRef.current.right) holdStartRef.current = performance.now();
           heldRef.current.right = true;
+          pokeCursor();
         } else if (e.key === 'ArrowUp') {
           e.preventDefault();
           if (!heldRef.current.up) holdStartRef.current = performance.now();
           heldRef.current.up = true;
+          pokeCursor();
         } else if (e.key === 'ArrowDown') {
           e.preventDefault();
           if (!heldRef.current.down) holdStartRef.current = performance.now();
           heldRef.current.down = true;
+          pokeCursor();
         } else if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
+          pokeCursor();
           const { x, y } = posRef.current;
           setClicking(true);
-          setTimeout(() => setClicking(false), 160);
+          setTimeout(() => setClicking(false), 140);
           const hit = document.elementFromPoint(x, y) as HTMLElement | null;
           if (hit && hit.tagName !== 'IFRAME') {
             hit.focus?.();
@@ -234,9 +256,14 @@ export function TvCursorProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      // Synthetic Enter from Android TV D-pad bridge activates the focused control
       if (e.key === 'Enter' && !isInput && !e.isTrusted) {
         const a = document.activeElement as HTMLElement | null;
-        if (a && a !== document.body && (a.tagName === 'BUTTON' || a.tagName === 'A' || a.getAttribute('role') === 'button')) {
+        if (
+          a &&
+          a !== document.body &&
+          (a.tagName === 'BUTTON' || a.tagName === 'A' || a.getAttribute('role') === 'button')
+        ) {
           e.preventDefault();
           a.click();
           return;
@@ -270,9 +297,8 @@ export function TvCursorProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [toggle]);
+  }, [toggle, pokeCursor]);
 
-  // 60fps smooth accelerated GPU cursor loop (zero React re-renders per frame)
   React.useEffect(() => {
     if (!enabled) return;
     let raf = 0;
@@ -313,26 +339,23 @@ export function TvCursorProvider({ children }: { children: React.ReactNode }) {
     <CursorContext.Provider value={value}>
       {children}
       {enabled ? (
-        <>
-          <div className="pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 z-[120] px-4 py-1.5 rounded-full bg-[#12151c]/90 border border-white/12 text-xs text-[#f5f6f8] shadow-lg">
-            TV Cursor active · Arrows move · Enter clicks · Esc exits
-          </div>
+        <div
+          ref={dotRef}
+          className={`pointer-events-none fixed top-0 left-0 z-[130] will-change-transform transition-opacity duration-300 ${
+            idleDim ? 'opacity-25' : 'opacity-100'
+          }`}
+          style={{
+            transform: `translate3d(${posRef.current.x}px, ${posRef.current.y}px, 0)`,
+          }}
+        >
           <div
-            ref={dotRef}
-            className="pointer-events-none fixed top-0 left-0 z-[130] will-change-transform"
-            style={{
-              transform: `translate3d(${posRef.current.x}px, ${posRef.current.y}px, 0)`,
-            }}
+            className={`-ml-2.5 -mt-2.5 w-5 h-5 rounded-full border-[1.5px] border-[var(--lt-accent)] bg-black/35 shadow-[0_2px_10px_rgba(0,0,0,0.65)] flex items-center justify-center transition-transform duration-100 ${
+              clicking ? 'scale-75 bg-[var(--lt-accent)]/50' : 'scale-100'
+            }`}
           >
-            <div
-              className={`-ml-3.5 -mt-3.5 w-7 h-7 rounded-full border-2 border-[#e5b869] bg-[#e5b869]/20 flex items-center justify-center transition-transform duration-100 ${
-                clicking ? 'scale-75 bg-[#e5b869]/60' : 'scale-100'
-              }`}
-            >
-              <div className="w-2 h-2 rounded-full bg-white" />
-            </div>
+            <div className="w-1.5 h-1.5 rounded-full bg-white" />
           </div>
-        </>
+        </div>
       ) : null}
     </CursorContext.Provider>
   );

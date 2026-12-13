@@ -43,6 +43,16 @@ import type { AnimeAudio, ProviderId } from '../types/provider';
 
 type WatchRoute = Extract<Route, { name: 'watch' }>;
 
+function formatTime(sec?: number): string {
+  if (sec === undefined || !Number.isFinite(sec) || sec < 0) return '0:00';
+  const s = Math.floor(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
 export function WatchScreen({ route }: { route: WatchRoute }) {
   const nav = useNav();
   const tvCursor = useTvCursor();
@@ -55,7 +65,6 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
   const prefs = usePlaybackPrefs();
   const health = useServerHealth();
 
-  // Order servers by remote config + live server health (failing servers drop to bottom)
   const serverList = React.useMemo(() => {
     const all = applyProviderConfig(kind === 'mal' ? animeProviders : providers, remote);
     const tvSafe = all.filter((p) => p.id !== 'vidbolt');
@@ -74,23 +83,25 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
   const [loaded, setLoaded] = React.useState(false);
   const [paused, setPaused] = React.useState(false);
   const [toast, setToast] = React.useState('');
+  const [hudVisible, setHudVisible] = React.useState(false);
+  const [timeView, setTimeView] = React.useState<{ pos: number; dur: number } | null>(null);
 
-  // Up Next auto-play countdown & issue reporting state
   const [upNextSec, setUpNextSec] = React.useState<number | null>(null);
   const [upNextCancelled, setUpNextCancelled] = React.useState(false);
   const [reportOpen, setReportOpen] = React.useState(false);
 
   const audio: AnimeAudio = titleAudio ?? globalAudio;
+  const iframeRef = React.useRef<HTMLIFrameElement>(null);
   const loadStartRef = React.useRef<number>(Date.now());
   const triedServersRef = React.useRef<Set<ProviderId>>(new Set());
   const progress = React.useRef<{ pos?: number; dur?: number }>({});
   const lastSaved = React.useRef({ at: 0, pos: undefined as number | undefined });
   const completed = React.useRef(false);
   const toastTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const iframeRef = React.useRef<HTMLIFrameElement>(null);
+  const hudTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTickRef = React.useRef(0);
   const resumeDoneRef = React.useRef(false);
-  const seekRef = React.useRef({ dir: 1 as 1 | -1, at: 0, step: 10 });
+  const seekRef = React.useRef({ dir: 0 as -1 | 0 | 1, at: 0, step: 10 });
 
   const sendCmd = React.useCallback((cmd: string, v?: number) => {
     try {
@@ -99,20 +110,36 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
       // ignore
     }
   }, []);
+
   const bridgeAlive = () => Date.now() - lastTickRef.current < 4000;
 
   const say = React.useCallback((text: string) => {
     setToast(text);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(''), 2200);
+    toastTimer.current = setTimeout(() => setToast(''), 1400);
+  }, []);
+
+  const revealHud = React.useCallback(() => {
+    setHudVisible(true);
+    if (hudTimer.current) clearTimeout(hudTimer.current);
+    hudTimer.current = setTimeout(() => setHudVisible(false), 3200);
   }, []);
 
   React.useEffect(
     () => () => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
+      if (hudTimer.current) clearTimeout(hudTimer.current);
     },
     [],
   );
+
+  // Turn off TV cursor automatically when leaving the player so it never lingers
+  React.useEffect(() => {
+    return () => {
+      tvCursor.setEnabled(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Saved server + resume position + per-title anime audio (once)
   React.useEffect(() => {
@@ -326,16 +353,28 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
     }
   }, [id, kind, next, prefs.autoPlayNext, upNextCancelled]);
 
-  // Listen to player postMessage events for playback progress & Up Next trigger
+  // Listen to native player-bridge.js + provider postMessage events
   React.useEffect(() => {
     const onMsg = (e: MessageEvent) => {
-      const d = e.data as { lt?: number; k?: string; t?: number; d?: number; p?: boolean; e?: string; ended?: boolean; text?: string } | null;
+      const d = e.data as {
+        lt?: number;
+        k?: string;
+        t?: number;
+        d?: number;
+        p?: boolean;
+        e?: string;
+        ended?: boolean;
+        text?: string;
+      } | null;
+
       if (d && typeof d === 'object' && d.lt === 1 && d.k === 'toast') {
         if (d.text) say(d.text);
         return;
       }
+
       let upd: ReturnType<typeof parseNormalPlaybackMessage>;
       let fromBridge = false;
+
       if (d && typeof d === 'object' && d.lt === 1 && d.k === 'tick') {
         // Ignore short clips (ads / trailers inside the embed)
         if (!d.d || d.d < 60) return;
@@ -347,25 +386,34 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
           durationSeconds: d.d,
         };
         setPaused(!!d.p);
+        if (typeof d.t === 'number' && typeof d.d === 'number') {
+          setTimeView({ pos: d.t, dur: d.d });
+        }
         // Servers without a resume URL parameter: jump to the saved spot once
         if (!resumeDoneRef.current) {
           resumeDoneRef.current = true;
-          if (resumeAt && resumeAt > 30 && (d.t ?? 0) < resumeAt - 20) sendCmd('seekTo', resumeAt);
+          if (resumeAt && resumeAt > 30 && (d.t ?? 0) < resumeAt - 20) {
+            sendCmd('seekTo', resumeAt);
+          }
         }
       } else {
         const raw = JSON.stringify({ kind: 'lauratv-provider-message', origin: e.origin, data: e.data });
         upd = parseNormalPlaybackMessage(activeId, raw);
       }
+
       if (!upd || upd.kind === 'ready') return;
       const pos = upd.positionSeconds;
       const dur = upd.durationSeconds;
       const isEnd = upd.kind === 'ended';
       const isPause = upd.kind === 'pause';
+
       if (!fromBridge) setPaused(isPause);
       if (pos !== undefined) progress.current.pos = pos;
       if (dur !== undefined) progress.current.dur = dur;
+      if (!fromBridge && pos !== undefined && dur !== undefined && dur > 0) {
+        setTimeView({ pos, dur });
+      }
 
-      // Show "Up Next in 10s" during the final 15 seconds of an episode
       if (next && pos !== undefined && dur !== undefined && dur > 120 && dur - pos <= 15 && dur - pos > 1) {
         triggerUpNext();
       }
@@ -443,53 +491,63 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
       ? `Episode ${episodeNum}${episodeName ? ` · ${episodeName}` : ''}`
       : '';
 
-  // Bind MediaSession & hardware Bluetooth/CEC media keys
+  const togglePlay = React.useCallback(() => {
+    if (bridgeAlive()) {
+      sendCmd('toggle');
+      say(paused ? 'Playing' : 'Paused');
+    } else {
+      void nativeTap(0.5, 0.5);
+    }
+  }, [paused, say, sendCmd]);
+
+  const stepSeek = React.useCallback(
+    (dir: 1 | -1, fixed?: number) => {
+      const now = Date.now();
+      const prev = seekRef.current;
+      const step = fixed ?? (now - prev.at < 900 && prev.dir === dir ? Math.min(prev.step * 2, 60) : 10);
+      seekRef.current = { dir, at: now, step };
+      if (bridgeAlive()) {
+        sendCmd('seek', dir * step);
+        say(`${dir > 0 ? '+' : '-'}${step}s`);
+      }
+    },
+    [say, sendCmd],
+  );
+
   useMediaSession({
     title,
     subtitle: subtitle || (kind === 'movie' ? 'Movie' : 'LauraTV'),
     poster,
     playbackState: paused ? 'paused' : 'playing',
     onPlay: () => {
+      if (bridgeAlive()) sendCmd('toggle');
       setPaused(false);
-      say('Play');
     },
     onPause: () => {
+      if (bridgeAlive()) sendCmd('toggle');
       setPaused(true);
       void persistRef.current();
-      say('Paused');
     },
-    onSeekBackward: () => say('Rewind 10s'),
-    onSeekForward: () => say('Forward 10s'),
+    onSeekBackward: () => stepSeek(-1, 10),
+    onSeekForward: () => stepSeek(1, 10),
     onNextTrack: next ? goNext : undefined,
   });
 
-  const togglePlay = () => {
-    if (bridgeAlive()) {
-      sendCmd('toggle');
-    } else {
-      void nativeTap(0.5, 0.5); // real touch on the player's own play button / video
-    }
-  };
+  const source = failed === null && ready && !animeNoSource && !animeLoading && baseUrl !== 'about:blank';
+  const showError = failed !== null || animeNoSource;
 
-  const stepSeek = (dir: 1 | -1, fixed?: number) => {
-    const now = Date.now();
-    const prev = seekRef.current;
-    const step = fixed ?? (now - prev.at < 900 && prev.dir === dir ? Math.min(prev.step * 2, 60) : 10);
-    seekRef.current = { dir, at: now, step };
-    if (bridgeAlive()) {
-      sendCmd('seek', dir * step);
-      say(`${dir > 0 ? '+' : '-'}${step}s`);
-    } else {
-      say('Seek not available on this server yet - try Cursor mode');
-    }
-  };
+  // While streaming cleanly, arrows seek instead of shifting UI focus
+  React.useEffect(() => {
+    setSpatialNavigationPaused(!menuOpen && !reportOpen && upNextSec === null && !showError && !tvCursor.enabled);
+    return () => setSpatialNavigationPaused(false);
+  }, [menuOpen, reportOpen, upNextSec, showError, tvCursor.enabled]);
 
   useRemoteKeys((key) => {
     if (tvCursor.enabled) return;
     const idle = !menuOpen && !reportOpen && upNextSec === null && !showError;
     if (key === 'menu') {
       setMenuOpen((o) => !o);
-    } else if ((key === 'up' || key === 'down') && !menuOpen && upNextSec === null) {
+    } else if ((key === 'up' || key === 'down') && !menuOpen && upNextSec === null && !reportOpen) {
       setMenuOpen(true);
     } else if (key === 'nextTrack' && next) {
       goNext();
@@ -542,26 +600,17 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
   const handleTitleAudioChange = (nextAudio: AnimeAudio) => {
     setTitleAudio(nextAudio);
     void setTitleAnimeAudio(id, nextAudio, false);
-    say(`Saved ${nextAudio === 'dub' ? 'Dub' : 'Sub'} for this anime`);
+    say(`${nextAudio === 'dub' ? 'Dub' : 'Sub'} saved`);
     reload();
   };
 
   const otherServer = serverList.find((p) => p.id !== activeId);
-  const currentHealth = getServerHealthStatus(health[activeId]);
 
-  const source = failed === null && ready && !animeNoSource && !animeLoading && baseUrl !== 'about:blank';
-  const showError = failed !== null || animeNoSource;
-
-  // While just watching, arrows seek instead of moving UI focus
-  React.useEffect(() => {
-    setSpatialNavigationPaused(!menuOpen && !reportOpen && upNextSec === null && !showError && !tvCursor.enabled);
-    return () => setSpatialNavigationPaused(false);
-  }, [menuOpen, reportOpen, upNextSec, showError, tvCursor.enabled]);
   const errorText = animeNoSource
     ? animeMap.data && !animeMap.data.ok
       ? animeMap.data.message
-      : 'No stream source for this episode on this server.'
-    : `This server could not load${failed && failed !== 'unknown' ? ` (${failed})` : ''}.`;
+      : 'No stream source available on this server.'
+    : `Unable to load stream${failed && failed !== 'unknown' ? ` (${failed})` : ''}.`;
 
   const nextLabel = next
     ? kind === 'tv'
@@ -569,8 +618,14 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
       : `Episode ${next.episode}${next.name ? ` · ${next.name}` : ''}`
     : '';
 
+  const showTopChrome = menuOpen || hudVisible;
+  const pct = timeView && timeView.dur > 0 ? Math.min(100, Math.max(0, (timeView.pos / timeView.dur) * 100)) : 0;
+
   return (
-    <div className="relative h-full w-full bg-black overflow-hidden">
+    <div
+      className="relative h-full w-full bg-black overflow-hidden"
+      onMouseMove={revealHud}
+    >
       {source ? (
         <iframe
           ref={iframeRef}
@@ -591,90 +646,88 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
         />
       ) : null}
 
-      {/* Minimal top overlay controls */}
-      <div className="absolute top-4 left-6 right-6 z-20 flex items-center justify-between pointer-events-none">
-        <div className="flex items-center gap-2 pointer-events-auto">
+      {/* Auto-hiding minimal top bar (completely hidden during uninterrupted playback) */}
+      <div
+        className={`absolute top-0 left-0 right-0 z-20 px-6 pt-4 pb-10 bg-gradient-to-b from-black/80 via-black/35 to-transparent flex items-center justify-between transition-opacity duration-200 ${
+          showTopChrome ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
+            tabIndex={showTopChrome ? 0 : -1}
             onClick={() => void persistRef.current().finally(() => nav.back())}
-            className="h-9 px-4 rounded-lg bg-[#090b0f]/80 hover:bg-[#141821] text-[#f5f6f8] text-[13px] font-semibold ring-1 ring-white/15 cursor-pointer"
+            className="h-8 px-3 rounded-md bg-white/10 hover:bg-white/20 text-white text-[12px] font-medium backdrop-blur-sm transition-colors cursor-pointer shrink-0"
           >
             ← Back
           </button>
-          <button
-            type="button"
-            onClick={() => setMenuOpen((o) => !o)}
-            className="h-9 px-4 rounded-lg bg-[#090b0f]/80 hover:bg-[#141821] text-[#e5b869] text-[13px] font-semibold ring-1 ring-[#e5b869]/35 cursor-pointer flex items-center gap-2"
-          >
-            <span>Servers &amp; Audio</span>
-            <span className="text-white/50">·</span>
-            <span className="text-white">{current.name}</span>
-            {currentHealth.latencyLabel ? (
-              <span className="text-[#34d399] text-[11px] tabular-nums">
-                {currentHealth.latencyLabel}
-              </span>
+          <div className="min-w-0">
+            <div className="font-display text-white text-[14.5px] font-semibold truncate">{title}</div>
+            {subtitle ? (
+              <div className="text-white/60 text-[11.5px] truncate">{subtitle}</div>
             ) : null}
-          </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 pointer-events-auto">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => tvCursor.toggle()}
-            className="h-9 px-3.5 rounded-lg bg-[#090b0f]/80 hover:bg-[#141821] text-[#d1d5db] text-[13px] font-medium ring-1 ring-white/15 cursor-pointer"
+            tabIndex={showTopChrome ? 0 : -1}
+            onClick={() => setMenuOpen((o) => !o)}
+            className="h-8 px-3 rounded-md bg-white/10 hover:bg-white/20 text-white text-[12px] font-medium backdrop-blur-sm transition-colors cursor-pointer"
           >
-            {tvCursor.enabled ? 'Cursor On' : 'Cursor'}
+            {current.name} · Options
           </button>
           {next ? (
             <button
               type="button"
+              tabIndex={showTopChrome ? 0 : -1}
               onClick={goNext}
-              className="h-9 px-4 rounded-lg bg-[#f5f6f8] hover:bg-[#e5b869] text-[#090b0f] text-[13px] font-semibold cursor-pointer"
+              className="h-8 px-3 rounded-md bg-[#f5f6f8] hover:bg-[var(--lt-accent)] text-[#08090d] text-[12px] font-semibold transition-colors cursor-pointer"
             >
-              Next Episode ⏭
+              Next ⏭
             </button>
           ) : null}
         </div>
       </div>
 
-      {/* Transient toast */}
+      {/* Whisper-clean transient seek / track toast */}
       {toast ? (
-        <div className="pointer-events-none absolute top-16 left-6 z-30 px-4 py-2 rounded-lg bg-[#12161f]/95 ring-1 ring-white/15 text-[13px] font-medium text-white shadow-lg">
+        <div className="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-md bg-black/75 backdrop-blur-md ring-1 ring-white/12 text-[12px] font-medium text-white tabular-nums shadow-lg">
           {toast}
         </div>
       ) : null}
 
-      {/* Loading cover */}
+      {/* Minimal cinema loading screen (zero caution clutter) */}
       {!showError && (!source || !loaded) ? (
-        <div className="pointer-events-none absolute inset-0 z-10 bg-[#090b0f] flex flex-col items-center justify-center">
-          <div className="w-10 h-10 rounded-full border-2 border-[#e5b869]/25 border-t-[#e5b869] animate-spin" />
-          <div className="font-display text-[#f5f6f8] text-[20px] font-semibold mt-4">
+        <div className="pointer-events-none absolute inset-0 z-10 bg-[#08090d] flex flex-col items-center justify-center">
+          <div className="w-7 h-7 rounded-full border-2 border-white/15 border-t-[var(--lt-accent)] animate-spin" />
+          <div className="font-display text-white text-[16px] font-semibold mt-3.5">{title}</div>
+          <div className="text-[#8b92a1] text-[12px] mt-1">
             {animeLoading
               ? warming
-                ? 'Waking up the anime index…'
-                : 'Matching this episode…'
+                ? 'Waking anime index…'
+                : 'Matching episode…'
               : source
               ? `Connecting to ${current.name}…`
-              : 'Preparing your stream…'}
-          </div>
-          <div className="text-[#9ca3af] text-[13px] mt-2">
-            Press Up or M anytime to switch servers or adjust audio &amp; subtitles.
+              : 'Loading stream…'}
           </div>
         </div>
       ) : null}
 
-      {/* Error overlay */}
+      {/* Clean error recovery screen */}
       {showError ? (
         <div
           data-focus-trap="true"
-          className="absolute inset-0 z-30 bg-[#090b0f]/95 flex flex-col items-center justify-center px-12 text-center"
+          className="absolute inset-0 z-30 bg-[#08090d]/96 flex flex-col items-center justify-center px-10 text-center"
         >
-          <h2 className="font-display text-white text-[28px] font-bold">{title}</h2>
-          <p className="text-[#9ca3af] text-[15px] mt-2 max-w-lg">{errorText}</p>
-          <div className="flex flex-wrap justify-center mt-6">
+          <h2 className="font-display text-white text-[22px] font-bold">{title}</h2>
+          <p className="text-[#8b92a1] text-[13px] mt-1.5 max-w-md">{errorText}</p>
+          <div className="flex flex-wrap justify-center mt-5">
             {otherServer ? (
               <Button
                 primary
+                small
                 preferred
                 rowId="watch-err"
                 label={`Try ${otherServer.name}`}
@@ -682,6 +735,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
               />
             ) : null}
             <Button
+              small
               preferred={!otherServer}
               rowId="watch-err"
               label="Retry"
@@ -690,27 +744,27 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                 reload();
               }}
             />
-            <Button rowId="watch-err" label="Back" onPress={() => nav.back()} />
+            <Button small rowId="watch-err" label="Back" onPress={() => nav.back()} />
           </div>
         </div>
       ) : null}
 
-      {/* Up Next 10s Auto-play Overlay */}
+      {/* Compact Up Next Auto-play Card */}
       {upNextSec !== null && next ? (
         <div
           data-focus-trap="true"
-          className="absolute right-8 bottom-8 z-40 w-[360px] rounded-xl bg-[#12161f]/95 ring-1 ring-white/15 p-5 shadow-2xl"
+          className="absolute right-6 bottom-6 z-40 w-[288px] rounded-lg bg-[#0d1017]/95 backdrop-blur-md ring-1 ring-white/14 p-4 shadow-2xl"
         >
-          <div className="flex items-center justify-between text-[12px] font-semibold text-[#e5b869] mb-1">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--lt-accent)] mb-1">
             <span>Up Next</span>
-            <span className="tabular-nums">Playing in {upNextSec}s</span>
+            <span className="tabular-nums">{upNextSec}s</span>
           </div>
-          <div className="font-display text-[18px] font-bold text-white truncate">{title}</div>
-          <div className="text-[13px] text-[#9ca3af] truncate mt-0.5">{nextLabel}</div>
+          <div className="font-display text-[14.5px] font-bold text-white truncate">{title}</div>
+          <div className="text-[11.5px] text-[#8b92a1] truncate mt-0.5">{nextLabel}</div>
 
-          <div className="w-full h-1 rounded-full bg-white/15 overflow-hidden mt-3.5 mb-4">
+          <div className="w-full h-[3px] rounded-full bg-white/15 overflow-hidden mt-3 mb-3.5">
             <div
-              className="h-full bg-[#e5b869] transition-all duration-1000 linear"
+              className="h-full bg-[var(--lt-accent)] transition-all duration-1000 linear"
               style={{ width: `${Math.max(0, Math.min(100, ((10 - upNextSec) / 10) * 100))}%` }}
             />
           </div>
@@ -739,33 +793,54 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
         </div>
       ) : null}
 
-      {/* Bottom Servers, Subtitles & Audio Drawer */}
+      {/* Sleek Cinema Bottom Control Drawer (D-pad Up / Down / Menu) */}
       {menuOpen ? (
         <div
           data-focus-trap="true"
-          className="absolute left-0 right-0 bottom-0 z-30 px-12 pt-6 pb-7 bg-[#0b0e14]/96 border-t border-white/10"
+          className="absolute left-0 right-0 bottom-0 z-30 px-7 pt-4 pb-5 bg-[#08090d]/94 backdrop-blur-md border-t border-white/[0.08]"
         >
-          <div className="flex items-baseline justify-between gap-4">
-            <div className="min-w-0">
-              <div className="font-display text-white text-[22px] font-bold truncate">{title}</div>
-              {subtitle ? (
-                <div className="text-[#9ca3af] text-[14px] mt-0.5 truncate">{subtitle}</div>
-              ) : null}
+          {/* Live progress bar when native bridge reports ticks */}
+          {timeView && timeView.dur > 0 ? (
+            <div className="mb-3.5">
+              <div className="flex items-center justify-between text-[11px] text-[#9ca3af] tabular-nums mb-1.5">
+                <span>{formatTime(timeView.pos)}</span>
+                <span>{formatTime(timeView.dur)}</span>
+              </div>
+              <div className="w-full h-[3px] rounded-full bg-white/15 overflow-hidden">
+                <div
+                  className="h-full bg-[var(--lt-accent)] transition-[width] duration-300"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
             </div>
-            <div className="text-[12px] text-[#9ca3af] shrink-0">
-              Auto-failover: {prefs.autoFailover ? 'On' : 'Off'} · Auto-play next: {prefs.autoPlayNext ? 'On' : 'Off'}
-            </div>
-          </div>
+          ) : null}
 
-          <div className="flex flex-wrap mt-4">
+          <div className="flex flex-wrap items-center">
             <Button
               small
               primary
               preferred={!(ended && next)}
               rowId="wm-actions"
               zone="modal"
-              label="▶  Resume"
-              onPress={() => setMenuOpen(false)}
+              label={paused ? '▶  Play' : '▶  Resume'}
+              onPress={() => {
+                if (paused) togglePlay();
+                setMenuOpen(false);
+              }}
+            />
+            <Button
+              small
+              rowId="wm-actions"
+              zone="modal"
+              label="-10s"
+              onPress={() => stepSeek(-1, 10)}
+            />
+            <Button
+              small
+              rowId="wm-actions"
+              zone="modal"
+              label="+10s"
+              onPress={() => stepSeek(1, 10)}
             />
             {next ? (
               <Button
@@ -774,38 +849,15 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                 preferred={ended}
                 rowId="wm-actions"
                 zone="modal"
-                label="Next Episode ⏭"
+                label="Next Episode"
                 onPress={goNext}
               />
             ) : null}
-            {next ? (
-              <Button
-                small
-                rowId="wm-actions"
-                zone="modal"
-                label="Up Next Timer"
-                onPress={() => {
-                  setMenuOpen(false);
-                  setUpNextCancelled(false);
-                  setUpNextSec(10);
-                }}
-              />
-            ) : null}
             <Button
               small
               rowId="wm-actions"
               zone="modal"
-              label="Cursor"
-              onPress={() => {
-                setMenuOpen(false);
-                tvCursor.setEnabled(true);
-              }}
-            />
-            <Button
-              small
-              rowId="wm-actions"
-              zone="modal"
-              label="Subtitles (cycle)"
+              label="Cycle Subs"
               onPress={() => {
                 sendCmd('subs');
                 setMenuOpen(false);
@@ -815,10 +867,20 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
               small
               rowId="wm-actions"
               zone="modal"
-              label="Audio track"
+              label="Audio Track"
               onPress={() => {
                 sendCmd('audio');
                 setMenuOpen(false);
+              }}
+            />
+            <Button
+              small
+              rowId="wm-actions"
+              zone="modal"
+              label={tvCursor.enabled ? 'Pointer Off' : 'Pointer'}
+              onPress={() => {
+                setMenuOpen(false);
+                tvCursor.toggle();
               }}
             />
             <Button small rowId="wm-actions" zone="modal" label="Reload" onPress={reload} />
@@ -826,7 +888,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
               small
               rowId="wm-actions"
               zone="modal"
-              label="Report Issue"
+              label="Report"
               onPress={() => {
                 setMenuOpen(false);
                 setReportOpen(true);
@@ -841,35 +903,31 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
             />
           </div>
 
-          <div className="mt-4">
-            <div className="text-[#9ca3af] text-[12px] font-semibold mb-2">
-              Servers (sorted by health &amp; speed)
-            </div>
-            <div className="flex flex-wrap">
-              {serverList.map((p) => {
-                const st = getServerHealthStatus(health[p.id]);
-                const sub = st.latencyLabel ? `${st.label} · ${st.latencyLabel}` : st.label;
-                return (
-                  <Chip
-                    key={p.id}
-                    rowId="wm-servers"
-                    zone="modal"
-                    label={p.name}
-                    sublabel={st.status === 'unknown' ? undefined : sub}
-                    tone={st.status}
-                    selected={p.id === activeId}
-                    onPress={() => (p.id === activeId ? reload() : switchServer(p.id))}
-                  />
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-8">
+          <div className="mt-3 flex flex-wrap items-start gap-6">
             <div>
-              <div className="text-[#9ca3af] text-[12px] font-semibold mb-2">
-                Subtitles / CC (remembered)
+              <div className="text-[#8b92a1] text-[11px] font-medium mb-1.5">Server</div>
+              <div className="flex flex-wrap">
+                {serverList.map((p) => {
+                  const st = getServerHealthStatus(health[p.id]);
+                  const sub = st.latencyLabel ? st.latencyLabel : st.status === 'unstable' ? 'Slow' : undefined;
+                  return (
+                    <Chip
+                      key={p.id}
+                      rowId="wm-servers"
+                      zone="modal"
+                      label={p.name}
+                      sublabel={sub}
+                      tone={st.status}
+                      selected={p.id === activeId}
+                      onPress={() => (p.id === activeId ? reload() : switchServer(p.id))}
+                    />
+                  );
+                })}
               </div>
+            </div>
+
+            <div>
+              <div className="text-[#8b92a1] text-[11px] font-medium mb-1.5">Subtitles</div>
               <div className="flex flex-wrap">
                 {SUBTITLE_LANGUAGES.map((lang) => (
                   <Chip
@@ -886,9 +944,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
 
             {viaMal && activeId === 'iris' ? (
               <div>
-                <div className="text-[#9ca3af] text-[12px] font-semibold mb-2">
-                  Anime Audio {titleAudio ? '(saved for this title)' : '(global default)'}
-                </div>
+                <div className="text-[#8b92a1] text-[11px] font-medium mb-1.5">Audio</div>
                 <div className="flex flex-wrap">
                   <Chip
                     rowId="wm-audio"
@@ -915,14 +971,14 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
       {reportOpen ? (
         <div
           data-focus-trap="true"
-          className="fixed inset-0 z-50 bg-black/82 flex items-center justify-center p-10"
+          className="fixed inset-0 z-50 bg-black/82 flex items-center justify-center p-8"
         >
-          <div className="w-full max-w-[560px] rounded-xl bg-[var(--lt-bg-surface)] ring-1 ring-white/14 p-7 shadow-2xl">
-            <h2 className="font-display text-white text-[22px] font-bold">Report stream issue</h2>
-            <p className="text-[#9ca3af] text-[14px] mt-1">
-              {title} {subtitle ? `· ${subtitle}` : ''} · Server: {current.name}
+          <div className="w-full max-w-[440px] rounded-lg bg-[var(--lt-bg-surface)] ring-1 ring-white/12 p-5 shadow-2xl">
+            <h2 className="font-display text-white text-[17px] font-bold">Report stream issue</h2>
+            <p className="text-[#8b92a1] text-[12px] mt-1">
+              {title} {subtitle ? `· ${subtitle}` : ''} · {current.name}
             </p>
-            <div className="flex flex-col gap-2 mt-5">
+            <div className="flex flex-col gap-1.5 mt-4">
               {ISSUE_REASONS.map((r, idx) => (
                 <Button
                   key={r.id}
@@ -944,7 +1000,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                     setReportOpen(false);
                     if (otherServer) {
                       switchServer(otherServer.id, true);
-                      say(`Reported · switching to ${otherServer.name}`);
+                      say(`Switched to ${otherServer.name}`);
                     } else {
                       say('Issue reported');
                     }
@@ -952,7 +1008,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                 />
               ))}
             </div>
-            <div className="mt-4">
+            <div className="mt-3">
               <Button small rowId="rep-cancel" zone="modal" label="Cancel" onPress={() => setReportOpen(false)} />
             </div>
           </div>

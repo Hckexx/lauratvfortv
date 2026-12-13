@@ -17,7 +17,7 @@ const DAYS: { id: AnimeDay; label: string }[] = [
 ];
 
 function todayDay(): AnimeDay {
-  const idx = new Date().getDay(); // 0 = Sun
+  const idx = new Date().getDay();
   return DAYS[(idx + 6) % 7].id;
 }
 
@@ -46,8 +46,7 @@ export function AnimeScreen({ active }: { active: boolean }) {
 
   return (
     <div className="relative flex flex-col h-full w-full bg-[var(--lt-bg-base)] overflow-hidden">
-      {/* Compact top mode switcher */}
-      <div className="flex items-center justify-between px-10 py-3.5 border-b border-white/6 bg-[var(--lt-bg-base)]/95 z-20 shrink-0">
+      <div className="flex items-center justify-between px-7 py-2.5 border-b border-white/[0.06] bg-[var(--lt-bg-base)]/95 z-20 shrink-0">
         <div className="flex items-center">
           <Chip
             rowId="anime-mode"
@@ -69,7 +68,7 @@ export function AnimeScreen({ active }: { active: boolean }) {
             onPress={() => setMode('seasons')}
           />
         </div>
-        <span className="text-[12px] text-[#9ca3af] hidden sm:inline">
+        <span className="text-[11px] text-[#8b92a1] hidden sm:inline">
           Sub &amp; Dub remembered per title
         </span>
       </div>
@@ -79,8 +78,8 @@ export function AnimeScreen({ active }: { active: boolean }) {
           <RowsScreen scope="anime" rows={ANIME_ROWS} active={active} />
         </div>
       ) : mode === 'schedule' ? (
-        <div className="flex-1 flex flex-col overflow-hidden px-10 pt-5">
-          <div className="flex overflow-x-auto no-scrollbar pb-3 shrink-0">
+        <div className="flex-1 flex flex-col overflow-hidden px-7 pt-4">
+          <div className="flex overflow-x-auto no-scrollbar pb-2 shrink-0">
             {DAYS.map((d) => (
               <Chip
                 key={d.id}
@@ -91,29 +90,29 @@ export function AnimeScreen({ active }: { active: boolean }) {
               />
             ))}
           </div>
-          <div className="flex-1 overflow-y-auto no-scrollbar py-3 pb-16">
+          <div className="flex-1 overflow-y-auto no-scrollbar py-2 pb-12">
             {scheduleQ.isLoading ? (
-              <div className="flex flex-wrap gap-4">
-                {Array.from({ length: 10 }).map((_, i) => (
-                  <div key={i} className="w-[152px] h-[228px] rounded-[10px] bg-white/5 animate-pulse" />
+              <div className="flex flex-wrap gap-3">
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <div key={i} className="w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[7px] bg-white/[0.04] animate-pulse" />
                 ))}
               </div>
             ) : (scheduleQ.data?.length ?? 0) > 0 ? (
-              <div className="flex flex-wrap gap-y-5">
+              <div className="flex flex-wrap gap-y-4">
                 {scheduleQ.data!.map((it) => (
                   <Poster key={it.key} item={it} scope="anime-sched" fid={it.key} onPress={open} />
                 ))}
               </div>
             ) : (
-              <div className="text-[#9ca3af] text-[15px] pt-8">
+              <div className="text-[#8b92a1] text-[13px] pt-6">
                 No scheduled episodes listed for this day.
               </div>
             )}
           </div>
         </div>
       ) : (
-        <div className="flex-1 flex flex-col overflow-hidden px-10 pt-5">
-          <div className="flex flex-wrap items-center gap-4 pb-3 shrink-0">
+        <div className="flex-1 flex flex-col overflow-hidden px-7 pt-4">
+          <div className="flex flex-wrap items-center gap-3 pb-2 shrink-0">
             <div className="flex items-center">
               {SEASONS.map((s) => (
                 <Chip
@@ -138,21 +137,21 @@ export function AnimeScreen({ active }: { active: boolean }) {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto no-scrollbar py-3 pb-16">
+          <div className="flex-1 overflow-y-auto no-scrollbar py-2 pb-12">
             {seasonQ.isLoading ? (
-              <div className="flex flex-wrap gap-4">
-                {Array.from({ length: 10 }).map((_, i) => (
-                  <div key={i} className="w-[152px] h-[228px] rounded-[10px] bg-white/5 animate-pulse" />
+              <div className="flex flex-wrap gap-3">
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <div key={i} className="w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[7px] bg-white/[0.04] animate-pulse" />
                 ))}
               </div>
             ) : (seasonQ.data?.length ?? 0) > 0 ? (
-              <div className="flex flex-wrap gap-y-5">
+              <div className="flex flex-wrap gap-y-4">
                 {seasonQ.data!.map((it) => (
                   <Poster key={it.key} item={it} scope="anime-season" fid={it.key} onPress={open} />
                 ))}
               </div>
             ) : (
-              <div className="text-[#9ca3af] text-[15px] pt-8">
+              <div className="text-[#8b92a1] text-[13px] pt-6">
                 No anime found for {season} {year}.
               </div>
             )}

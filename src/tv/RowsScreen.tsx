@@ -109,15 +109,15 @@ function PosterRow({
 
   if (!q.data && q.isLoading) {
     return (
-      <div className="mb-4 tv-row-perf">
-        <div className="text-[#9ca3af] font-display text-[19px] font-semibold px-10 mt-2">
+      <div className="mb-2 tv-row-perf">
+        <div className="text-[#8b92a1] font-display text-[14.5px] font-semibold px-7 mt-1.5">
           {row.title}
         </div>
-        <div className="flex px-10 py-3.5 overflow-hidden">
-          {Array.from({ length: 8 }).map((_, i) => (
+        <div className="flex px-7 py-2.5 overflow-hidden">
+          {Array.from({ length: 10 }).map((_, i) => (
             <div
               key={i}
-              className="w-[152px] h-[228px] rounded-[10px] bg-[#131720] shrink-0 mr-4 animate-pulse"
+              className="w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[7px] bg-white/[0.04] shrink-0 mr-3 animate-pulse"
             />
           ))}
         </div>
@@ -127,10 +127,10 @@ function PosterRow({
 
   if (q.isError && !items.length) {
     return (
-      <div className="mb-4 px-10">
-        <div className="text-[#9ca3af] font-display text-[19px] font-semibold mt-2">{row.title}</div>
-        <div className="flex items-center py-3 gap-4">
-          <span className="text-[#9ca3af] text-[14px]">Couldn’t load this row.</span>
+      <div className="mb-2 px-7">
+        <div className="text-[#8b92a1] font-display text-[14.5px] font-semibold mt-1.5">{row.title}</div>
+        <div className="flex items-center py-2 gap-3">
+          <span className="text-[#8b92a1] text-[12.5px]">Couldn’t load this row.</span>
           <Button small label="Retry" rowId={row.id} onPress={() => void q.refetch()} />
         </div>
       </div>
@@ -140,9 +140,9 @@ function PosterRow({
   if (!items.length) {
     if (!row.emptyText) return null;
     return (
-      <div className="mb-4 px-10">
-        <div className="text-[#f5f6f8] font-display text-[19px] font-semibold mt-2">{row.title}</div>
-        <div className="text-[#6b7280] text-[14px] mt-1.5">{row.emptyText}</div>
+      <div className="mb-2 px-7">
+        <div className="text-[#f3f4f6] font-display text-[14.5px] font-semibold mt-1.5">{row.title}</div>
+        <div className="text-[#6b7280] text-[12.5px] mt-1">{row.emptyText}</div>
       </div>
     );
   }
@@ -150,30 +150,29 @@ function PosterRow({
   const showRanks = RANKED_ROWS.has(row.id);
 
   return (
-    <section className="mb-3 group/row relative tv-row-perf">
-      {/* Instant row-title focus indicator */}
-      <div className="flex items-center justify-between px-10 pt-2 pb-1">
-        <div className="flex items-baseline gap-3">
+    <section className="mb-1.5 group/row relative tv-row-perf">
+      <div className="flex items-center justify-between px-7 pt-1.5 pb-0.5">
+        <div className="flex items-baseline gap-2.5">
           <h3
-            className={`font-display text-[19px] font-semibold tracking-tight m-0 transition-colors duration-150 ${
-              isActiveRow ? 'text-white' : 'text-[#9ca3af]'
+            className={`font-display text-[14.5px] font-semibold tracking-tight m-0 transition-colors duration-150 ${
+              isActiveRow ? 'text-white' : 'text-[#8b92a1]'
             }`}
           >
             {row.title}
           </h3>
           {isActiveRow ? (
-            <span className="text-[12px] font-medium text-[var(--lt-accent)] tabular-nums">
+            <span className="text-[11px] font-medium text-[var(--lt-accent)] tabular-nums">
               {activeIdx + 1} / {items.length}
             </span>
           ) : null}
         </div>
-        <div className="flex items-center gap-1.5 opacity-0 group-hover/row:opacity-100 transition-opacity duration-150">
+        <div className="flex items-center gap-1 opacity-0 group-hover/row:opacity-100 transition-opacity duration-150">
           <button
             type="button"
             tabIndex={-1}
             aria-label={`Scroll ${row.title} left`}
-            onClick={() => scrollBy(-620)}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+            onClick={() => scrollBy(-520)}
+            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm flex items-center justify-center cursor-pointer"
           >
             ‹
           </button>
@@ -181,8 +180,8 @@ function PosterRow({
             type="button"
             tabIndex={-1}
             aria-label={`Scroll ${row.title} right`}
-            onClick={() => scrollBy(620)}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+            onClick={() => scrollBy(520)}
+            className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm flex items-center justify-center cursor-pointer"
           >
             ›
           </button>
@@ -191,7 +190,7 @@ function PosterRow({
 
       <div
         ref={scrollerRef}
-        className="flex overflow-x-auto no-scrollbar px-10 py-3.5 scroll-smooth"
+        className="flex overflow-x-auto no-scrollbar px-7 py-2.5 scroll-smooth"
       >
         {items.map((item, index) => {
           const fid = `${row.id}|${item.key}`;
@@ -217,8 +216,7 @@ function PosterRow({
 }
 
 /**
- * Dual-layer GPU crossfading Hero banner modeled on Netflix / JioHotstar / Prime TV.
- * Crossfades opacity cleanly without flashing blank frames while navigating rows.
+ * Dual-layer GPU crossfading Hero banner scaled for medium TV viewport proportions.
  */
 export function Hero({ bus, initial }: { bus: Bus; initial: TvItem | null }) {
   const nav = useNav();
@@ -267,7 +265,7 @@ export function Hero({ bus, initial }: { bus: Bus; initial: TvItem | null }) {
   };
 
   return (
-    <div className="relative h-[46vh] min-h-[300px] max-h-[420px] shrink-0 bg-[#0d1016] overflow-hidden">
+    <div className="relative h-[39vh] min-h-[218px] max-h-[320px] shrink-0 bg-[#0b0d13] overflow-hidden">
       {prevBg ? (
         <img
           src={prevBg}
@@ -287,30 +285,30 @@ export function Hero({ bus, initial }: { bus: Bus; initial: TvItem | null }) {
           onLoad={() => setCurrReady(true)}
           className={`absolute inset-0 w-full h-full object-cover object-top transition-opacity duration-300 ease-out ${
             currReady ? 'opacity-100' : 'opacity-0'
-          } ${!shown?.backdrop ? 'left-[48%] w-[52%] opacity-60' : ''}`}
+          } ${!shown?.backdrop ? 'left-[50%] w-[50%] opacity-55' : ''}`}
         />
       ) : null}
 
       <Scrim />
-      <FadeBottom height={140} />
+      <FadeBottom height={115} />
 
       {shown ? (
-        <div className="absolute left-10 bottom-7 max-w-[600px] z-10">
+        <div className="absolute left-7 bottom-4 max-w-[490px] z-10">
           <Meta item={shown} />
-          <h1 className="font-display text-[clamp(2rem,3.4vw,3.1rem)] leading-[1.08] font-bold text-white mt-2 mb-2 text-balance line-clamp-2">
+          <h1 className="font-display text-[clamp(1.35rem,2.3vw,2.15rem)] leading-[1.1] font-bold tracking-tight text-white mt-1.5 mb-1.5 text-balance line-clamp-2">
             {shown.title}
           </h1>
           {shown.resume ? (
-            <div className="text-[var(--lt-accent)] text-[14px] font-semibold mb-1.5">
+            <div className="text-[var(--lt-accent)] text-[11.5px] font-semibold mb-1">
               Continue · {shown.resume.label}
             </div>
           ) : null}
           {shown.overview ? (
-            <p className="text-[#d1d5db] text-[14px] leading-[1.55] line-clamp-2 max-w-[54ch]">
+            <p className="text-[#c8cdd6] text-[12.5px] leading-[1.5] line-clamp-2 max-w-[50ch]">
               {shown.overview}
             </p>
           ) : null}
-          <div className="flex items-center mt-4">
+          <div className="flex items-center mt-3">
             <Button
               primary
               small
@@ -375,7 +373,7 @@ export function RowsScreen({
   return (
     <div className="flex flex-col h-full w-full bg-[var(--lt-bg-base)] overflow-hidden">
       <Hero bus={bus} initial={firstItem} />
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-14">
+      <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
         {rows.map((row) => (
           <PosterRow
             key={row.id}

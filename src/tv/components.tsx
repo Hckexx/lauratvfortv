@@ -26,7 +26,7 @@ export const Poster = React.memo(function Poster({
   const [imgFailed, setImgFailed] = React.useState(false);
 
   return (
-    <div className="relative shrink-0 mr-4 w-[152px] group">
+    <div className="relative shrink-0 mr-3 w-[114px] xl:w-[124px] group">
       <Focusable
         scope={scope}
         fid={fid}
@@ -36,16 +36,16 @@ export const Poster = React.memo(function Poster({
         onFocus={() => onFocus?.(item)}
         onPress={() => onPress(item)}
         onLongPress={onLongPress ? () => onLongPress(item) : undefined}
-        grow={1.07}
-        className="w-[152px] bg-transparent border-0 p-0 block"
+        grow={1.06}
+        className="w-[114px] xl:w-[124px] bg-transparent border-0 p-0 block"
       >
         {(f) => (
           <>
             <div
-              className={`relative w-[152px] h-[228px] rounded-[10px] overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
+              className={`relative w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[7px] overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
                 f
-                  ? 'ring-[2.5px] ring-white shadow-[0_14px_32px_rgba(0,0,0,0.75)]'
-                  : 'ring-1 ring-white/8'
+                  ? 'ring-[2px] ring-white shadow-[0_12px_28px_rgba(0,0,0,0.82)]'
+                  : 'ring-1 ring-white/[0.08]'
               }`}
             >
               {item.poster && !imgFailed ? (
@@ -59,33 +59,33 @@ export const Poster = React.memo(function Poster({
                   className="w-full h-full object-cover block"
                 />
               ) : (
-                <div className="w-full h-full p-3 flex flex-col items-center justify-center bg-gradient-to-br from-[#181d28] to-[#0f1218]">
-                  <span className="text-[#d1d5db] text-[13px] font-medium text-center line-clamp-3">
+                <div className="w-full h-full p-2.5 flex flex-col items-center justify-center bg-gradient-to-br from-[#161b26] to-[#0c0e14]">
+                  <span className="text-[#c8cdd6] text-[11.5px] font-medium text-center line-clamp-3">
                     {item.title}
                   </span>
                 </div>
               )}
 
               <div
-                className={`pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/85 via-black/35 to-transparent transition-opacity duration-150 ${
+                className={`pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/85 via-black/30 to-transparent transition-opacity duration-150 ${
                   f || item.resume || rank ? 'opacity-100' : 'opacity-0'
                 }`}
               />
 
               {rank !== undefined ? (
-                <span className="pointer-events-none absolute left-2.5 bottom-2 font-display text-[28px] leading-none font-extrabold text-white/90 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] tabular-nums">
+                <span className="pointer-events-none absolute left-2 bottom-1.5 font-display text-[22px] leading-none font-extrabold text-white/90 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] tabular-nums">
                   {rank}
                 </span>
               ) : null}
 
               {item.rating && f ? (
-                <span className="pointer-events-none absolute right-2.5 bottom-2.5 text-[12px] font-semibold text-[var(--lt-accent)] tabular-nums">
+                <span className="pointer-events-none absolute right-2 bottom-1.5 text-[10.5px] font-semibold text-[var(--lt-accent)] tabular-nums">
                   ★ {item.rating.toFixed(1)}
                 </span>
               ) : null}
 
               {item.resume ? (
-                <div className="absolute left-0 right-0 bottom-0 h-[4px] bg-white/20">
+                <div className="absolute left-0 right-0 bottom-0 h-[3px] bg-white/20">
                   <div
                     className="h-full bg-[var(--lt-accent)]"
                     style={{ width: `${Math.round((item.resume.percent ?? 0.05) * 100)}%` }}
@@ -95,14 +95,14 @@ export const Poster = React.memo(function Poster({
             </div>
 
             <div
-              className={`text-[13px] font-medium mt-2 px-0.5 truncate transition-colors duration-150 ${
+              className={`text-[11.5px] font-medium mt-1.5 px-0.5 truncate transition-colors duration-150 ${
                 f ? 'text-white' : 'text-[#9ca3af]'
               }`}
             >
               {item.title}
             </div>
             {item.resume ? (
-              <div className="text-[var(--lt-accent)] text-[12px] mt-0.5 px-0.5 truncate">
+              <div className="text-[var(--lt-accent)] text-[10.5px] mt-0.5 px-0.5 truncate">
                 {item.resume.label}
               </div>
             ) : null}
@@ -119,7 +119,7 @@ export const Poster = React.memo(function Poster({
             e.stopPropagation();
             onLongPress(item);
           }}
-          className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/80 text-[#f5f6f8] text-sm font-semibold opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-[#ef4444] transition-opacity flex items-center justify-center cursor-pointer"
+          className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/80 text-[#f5f6f8] text-xs font-semibold opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-[#ef4444] transition-opacity flex items-center justify-center cursor-pointer"
         >
           ×
         </button>
@@ -154,20 +154,20 @@ export function Button({
       preferred={preferred}
       rowId={rowId}
       zone={zone}
-      grow={1.04}
-      className={`inline-flex items-center justify-center mr-3 mb-2 font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 ${
+      grow={1.03}
+      className={`inline-flex items-center justify-center mr-2.5 mb-1.5 font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 ${
         small
-          ? 'min-w-[96px] h-10 px-4 rounded-lg text-[14px]'
-          : 'min-w-[144px] h-12 px-6 rounded-lg text-[15px]'
+          ? 'min-w-[78px] h-8 px-3.5 rounded-md text-[12px]'
+          : 'min-w-[112px] h-9 px-4 rounded-md text-[12.5px]'
       } ${
         primary
-          ? 'bg-[#f5f6f8] text-[#090b0f] ring-2 ring-transparent'
-          : 'bg-white/10 text-[#f5f6f8] ring-1 ring-white/14'
+          ? 'bg-[#f5f6f8] text-[#08090d] ring-1 ring-transparent'
+          : 'bg-white/[0.08] text-[#f3f4f6] ring-1 ring-white/[0.12]'
       }`}
       focusedClassName={
         primary
-          ? '!bg-[var(--lt-accent)] !text-[#090b0f] !ring-white shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
-          : '!bg-white/20 !text-white !ring-2 !ring-white'
+          ? '!bg-[var(--lt-accent)] !text-[#08090d] !ring-2 !ring-white shadow-[0_6px_18px_rgba(0,0,0,0.45)]'
+          : '!bg-white/[0.18] !text-white !ring-2 !ring-white'
       }
     >
       <span className="truncate">{label}</span>
@@ -213,16 +213,16 @@ export function Chip({
       rowId={rowId}
       zone={zone}
       grow={1.03}
-      className={`inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg mr-2.5 mb-2 text-[13px] font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 ${
+      className={`inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md mr-2 mb-1.5 text-[12px] font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
         selected
           ? 'bg-[var(--lt-accent-muted)] text-[var(--lt-accent)] ring-1 ring-[var(--lt-accent-border)]'
-          : 'bg-[var(--lt-bg-surface)] text-[#d1d5db] ring-1 ring-white/10'
+          : 'bg-[var(--lt-bg-surface)] text-[#d1d5db] ring-1 ring-white/[0.09]'
       }`}
-      focusedClassName="!ring-2 !ring-white !bg-white/15 !text-white"
+      focusedClassName="!ring-2 !ring-white !bg-white/[0.16] !text-white"
     >
       <span className="truncate">{label}</span>
       {sublabel ? (
-        <span className={`text-[11px] font-medium tabular-nums ${selected ? 'text-white' : toneClass}`}>
+        <span className={`text-[10.5px] font-medium tabular-nums ${selected ? 'text-white' : toneClass}`}>
           {sublabel}
         </span>
       ) : null}
@@ -236,7 +236,7 @@ export function Scrim() {
       className="pointer-events-none absolute inset-0"
       style={{
         background:
-          'linear-gradient(90deg, var(--lt-bg-base) 0%, rgba(9,11,15,0.92) 30%, rgba(9,11,15,0.52) 60%, rgba(9,11,15,0.12) 100%)',
+          'linear-gradient(90deg, var(--lt-bg-base) 0%, rgba(8,9,13,0.92) 28%, rgba(8,9,13,0.48) 58%, rgba(8,9,13,0.12) 100%)',
       }}
     />
   );
@@ -249,7 +249,7 @@ export function FadeBottom({ height }: { height: number }) {
       style={{
         height,
         background:
-          'linear-gradient(180deg, rgba(9,11,15,0) 0%, rgba(9,11,15,0.82) 62%, var(--lt-bg-base) 100%)',
+          'linear-gradient(180deg, rgba(8,9,13,0) 0%, rgba(8,9,13,0.82) 64%, var(--lt-bg-base) 100%)',
       }}
     />
   );
@@ -258,18 +258,18 @@ export function FadeBottom({ height }: { height: number }) {
 export function Meta({ item }: { item: Pick<TvItem, 'kind' | 'year' | 'rating'> }) {
   const kindLabel = item.kind === 'movie' ? 'Movie' : item.kind === 'tv' ? 'Series' : 'Anime';
   return (
-    <div className="flex items-center gap-2.5 text-[14px] font-medium text-[#d1d5db]">
+    <div className="flex items-center gap-2 text-[12px] font-medium text-[#c8cdd6]">
       <span className="text-[var(--lt-accent)] font-semibold">{kindLabel}</span>
       {item.year ? (
         <>
-          <span aria-hidden="true" className="text-white/30">·</span>
+          <span aria-hidden="true" className="text-white/25">·</span>
           <span className="tabular-nums">{item.year}</span>
         </>
       ) : null}
       {item.rating ? (
         <>
-          <span aria-hidden="true" className="text-white/30">·</span>
-          <span className="text-[#f5f6f8] font-semibold tabular-nums">
+          <span aria-hidden="true" className="text-white/25">·</span>
+          <span className="text-[#f3f4f6] font-semibold tabular-nums">
             ★ {item.rating.toFixed(1)}
           </span>
         </>
@@ -280,9 +280,9 @@ export function Meta({ item }: { item: Pick<TvItem, 'kind' | 'year' | 'rating'> 
 
 export function Spinner({ text }: { text?: string }) {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-3 h-full">
-      <div className="w-8 h-8 rounded-full border-2 border-white/15 border-t-[var(--lt-accent)] animate-spin" />
-      <span className="text-[#9ca3af] text-[15px]">{text ?? 'Loading…'}</span>
+    <div className="flex-1 flex flex-col items-center justify-center gap-2.5 h-full">
+      <div className="w-6 h-6 rounded-full border-2 border-white/15 border-t-[var(--lt-accent)] animate-spin" />
+      <span className="text-[#9ca3af] text-[12.5px]">{text ?? 'Loading…'}</span>
     </div>
   );
 }

@@ -18,7 +18,7 @@
 param(
   [ValidateSet('release', 'debug')] [string] $Mode = 'release',
   [string] $Work = 'C:\ltv',
-  [int] $VersionCode = 6,
+  [int] $VersionCode = 7,
   [switch] $Clean
 )
 
@@ -417,18 +417,18 @@ package `in`.lauratv.tv
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.graphics.Color
-import android.os.Bundle
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.graphics.Color
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.webkit.CookieManager
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -512,7 +512,7 @@ class MainActivity : Activity() {
                     }
                 }
 
-                // One-time import of data saved by the old React-Native build (continue watching, watchlist...)
+                // One-time import of data saved by the old React-Native build
                 @JavascriptInterface
                 fun legacyStorage(): String {
                     val prefs = this@MainActivity.getSharedPreferences("lauratv_migration", Context.MODE_PRIVATE)
@@ -529,7 +529,7 @@ class MainActivity : Activity() {
                                 } finally { c.close() }
                             } finally { db.close() }
                         }
-                    } catch (e: Throwable) {
+                    } catch (_: Throwable) {
                     }
                     prefs.edit().putBoolean("rn_done", true).apply()
                     return out.toString()
@@ -553,8 +553,7 @@ class MainActivity : Activity() {
                     request: WebResourceRequest
                 ): Boolean {
                     val url = request.url
-                    // Player embeds (iframes) may navigate/redirect freely; the app page itself may not
-                    // be hijacked by ad redirects.
+                    // Player embeds (iframes) may navigate/redirect freely; top frame stays in-app
                     if (!request.isForMainFrame) return false
                     if (url.host == "appassets.androidplatform.net") return false
                     return true
@@ -601,7 +600,7 @@ class MainActivity : Activity() {
                 val js = assets.open("www/player-bridge.js").bufferedReader().use { it.readText() }
                 WebViewCompat.addDocumentStartJavaScript(webView, js, setOf("*"))
             }
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
         }
 
         rootContainer.addView(

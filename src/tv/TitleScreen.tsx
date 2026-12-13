@@ -81,7 +81,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
         rating: m.vote_average > 0 ? m.vote_average : undefined,
         extra: [m.runtime ? `${m.runtime} min` : '', ...(m.genres ?? []).slice(0, 3).map((g) => g.name)]
           .filter(Boolean)
-          .join('  ·  '),
+          .join(' · '),
       };
     }
     if (kind === 'tv' && show.data) {
@@ -97,7 +97,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
         extra: [
           `${m.number_of_seasons} season${m.number_of_seasons === 1 ? '' : 's'}`,
           ...(m.genres ?? []).slice(0, 3).map((g) => g.name),
-        ].join('  ·  '),
+        ].join(' · '),
       };
     }
     if (kind === 'mal' && anime.data) {
@@ -112,7 +112,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
         rating: m.score && m.score > 0 ? m.score : undefined,
         extra: [m.episodes ? `${m.episodes} episodes` : m.status ?? '', ...(m.genres ?? []).slice(0, 3)]
           .filter(Boolean)
-          .join('  ·  '),
+          .join(' · '),
       };
     }
     return null;
@@ -153,9 +153,9 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
 
   if (loadError) {
     return (
-      <div className="h-full w-full bg-[var(--lt-bg-base)] flex flex-col items-center justify-center gap-4">
-        <span className="text-[#9ca3af] text-[17px]">Couldn’t load this title.</span>
-        <Button primary preferred label="← Back" onPress={() => nav.back()} />
+      <div className="h-full w-full bg-[var(--lt-bg-base)] flex flex-col items-center justify-center gap-3">
+        <span className="text-[#8b92a1] text-[13.5px]">Couldn’t load this title.</span>
+        <Button small primary preferred label="← Back" onPress={() => nav.back()} />
       </div>
     );
   }
@@ -169,9 +169,9 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
 
   const resumeLabel =
     record && kind === 'tv' && record.season !== undefined && record.episode !== undefined
-      ? `▶  Resume  S${record.season} E${record.episode}`
+      ? `▶  Resume S${record.season} E${record.episode}`
       : record && kind === 'mal' && record.episode !== undefined
-      ? `▶  Resume  Episode ${record.episode}`
+      ? `▶  Resume Ep ${record.episode}`
       : record
       ? '▶  Resume'
       : null;
@@ -185,7 +185,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
   };
   const primaryLabel =
     resumeLabel ??
-    (kind === 'movie' ? '▶  Watch Now' : kind === 'tv' ? `▶  Play  S${firstSeason} E1` : '▶  Play  Episode 1');
+    (kind === 'movie' ? '▶  Watch Now' : kind === 'tv' ? `▶  Play S${firstSeason} E1` : '▶  Play Ep 1');
 
   const seasons = (show.data?.seasons ?? []).filter((x) => x.episode_count > 0 || x.season_number >= 1);
   const episodes = seasonData.data?.episodes ?? [];
@@ -209,31 +209,31 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
           src={(info.backdrop ?? info.poster)!}
           alt={info.title}
           referrerPolicy="no-referrer"
-          className={`pointer-events-none absolute top-0 left-0 right-0 w-full h-[460px] object-cover object-top ${
-            !info.backdrop ? 'left-[52%] w-[48%] opacity-50' : ''
+          className={`pointer-events-none absolute top-0 left-0 right-0 w-full h-[320px] object-cover object-top ${
+            !info.backdrop ? 'left-[52%] w-[48%] opacity-45' : ''
           }`}
         />
       ) : null}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 h-[460px]">
-        <FadeBottom height={200} />
+      <div className="pointer-events-none absolute top-0 left-0 right-0 h-[320px]">
+        <FadeBottom height={150} />
       </div>
       <Scrim />
 
-      <div className="relative z-10 h-full w-full overflow-y-auto no-scrollbar px-12 pt-8 pb-16">
-        <div className="mb-6">
+      <div className="relative z-10 h-full w-full overflow-y-auto no-scrollbar px-8 pt-5 pb-12">
+        <div className="mb-4">
           <Button small rowId="title-back" label="← Back" onPress={() => nav.back()} />
         </div>
 
-        <div className="max-w-[660px]">
+        <div className="max-w-[560px]">
           <Meta item={{ kind, year: info.year, rating: info.rating }} />
-          <h1 className="font-display text-[clamp(2.1rem,3.6vw,3.3rem)] leading-[1.08] font-bold text-white mt-2 mb-2 text-balance line-clamp-2">
+          <h1 className="font-display text-[clamp(1.45rem,2.5vw,2.3rem)] leading-[1.1] font-bold tracking-tight text-white mt-1.5 mb-1.5 text-balance line-clamp-2">
             {info.title}
           </h1>
-          {info.extra ? <div className="text-[#9ca3af] text-[14px]">{info.extra}</div> : null}
+          {info.extra ? <div className="text-[#8b92a1] text-[12px]">{info.extra}</div> : null}
           {info.overview ? (
-            <p className="text-[#d1d5db] text-[15px] leading-[1.6] mt-4 line-clamp-4">{info.overview}</p>
+            <p className="text-[#c8cdd6] text-[13px] leading-[1.55] mt-2.5 line-clamp-3">{info.overview}</p>
           ) : null}
-          <div className="flex flex-wrap items-center mt-6">
+          <div className="flex flex-wrap items-center mt-4">
             <Button primary preferred rowId="title-actions" label={primaryLabel} onPress={onPrimary} />
             <Button
               rowId="title-actions"
@@ -251,8 +251,8 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
         </div>
 
         {kind === 'tv' ? (
-          <div className="mt-9">
-            <div className="flex overflow-x-auto no-scrollbar py-2">
+          <div className="mt-6">
+            <div className="flex overflow-x-auto no-scrollbar py-1">
               {seasons.map((item) => (
                 <Chip
                   key={item.season_number}
@@ -264,9 +264,9 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
               ))}
             </div>
             {seasonData.isLoading ? (
-              <div className="text-[#9ca3af] text-[15px] mt-3">Loading episodes…</div>
+              <div className="text-[#8b92a1] text-[12.5px] mt-2.5">Loading episodes…</div>
             ) : (
-              <div className="flex overflow-x-auto no-scrollbar py-3.5 gap-4">
+              <div className="flex overflow-x-auto no-scrollbar py-2.5 gap-3">
                 {episodes.map((item) => {
                   const still = getStillUrl(item.still_path);
                   const current = record?.season === season && record?.episode === item.episode_number;
@@ -277,13 +277,13 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                       zone="row"
                       onPress={() => play(season, item.episode_number, item.name)}
                       grow={1.04}
-                      className="w-[236px] shrink-0 bg-transparent border-0 p-0"
+                      className="w-[186px] shrink-0 bg-transparent border-0 p-0"
                     >
                       {(f) => (
                         <>
                           <div
-                            className={`relative w-[236px] h-[133px] rounded-[10px] overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
-                              f ? 'ring-[2.5px] ring-white shadow-xl' : 'ring-1 ring-white/8'
+                            className={`relative w-[186px] h-[105px] rounded-[7px] overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
+                              f ? 'ring-[2px] ring-white shadow-xl' : 'ring-1 ring-white/[0.08]'
                             }`}
                           >
                             {still ? (
@@ -296,12 +296,12 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <div className="w-full h-full flex items-center justify-center text-[#6b7280] text-sm">
+                              <div className="w-full h-full flex items-center justify-center text-[#6b7280] text-[12px]">
                                 Episode {item.episode_number}
                               </div>
                             )}
-                            <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/85 to-transparent" />
-                            <div className="absolute left-2.5 bottom-2 text-[12px] font-bold text-[var(--lt-accent)] tabular-nums">
+                            <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/85 to-transparent" />
+                            <div className="absolute left-2 bottom-1.5 text-[11px] font-semibold text-[var(--lt-accent)] tabular-nums">
                               {current ? 'Resume' : `E${item.episode_number}`}
                               {item.runtime ? (
                                 <span className="text-white/70 font-normal"> · {item.runtime}m</span>
@@ -309,8 +309,8 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                             </div>
                           </div>
                           <div
-                            className={`text-[14px] font-medium mt-2 truncate ${
-                              f ? 'text-white' : 'text-[#d1d5db]'
+                            className={`text-[12px] font-medium mt-1.5 truncate ${
+                              f ? 'text-white' : 'text-[#c8cdd6]'
                             }`}
                           >
                             {item.name}
@@ -326,9 +326,9 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
         ) : null}
 
         {kind === 'mal' && animeCount > 0 ? (
-          <div className="mt-9">
+          <div className="mt-6">
             {rangeCount > 1 ? (
-              <div className="flex overflow-x-auto no-scrollbar py-2">
+              <div className="flex overflow-x-auto no-scrollbar py-1">
                 {Array.from({ length: rangeCount }, (_, i) => (
                   <Chip
                     key={i}
@@ -340,7 +340,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                 ))}
               </div>
             ) : null}
-            <div className="flex overflow-x-auto no-scrollbar py-3.5 gap-3">
+            <div className="flex overflow-x-auto no-scrollbar py-2.5 gap-2.5">
               {animeNums.map((n) => (
                 <Focusable
                   key={n}
@@ -348,23 +348,23 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                   zone="row"
                   onPress={() => play(0, n, animeNames.get(n))}
                   grow={1.04}
-                  className="relative w-[166px] h-[92px] shrink-0 rounded-[10px] bg-[var(--lt-bg-surface)] p-3 ring-1 ring-white/10 flex flex-col justify-start"
+                  className="relative w-[132px] h-[72px] shrink-0 rounded-[7px] bg-[var(--lt-bg-surface)] p-2.5 ring-1 ring-white/[0.09] flex flex-col justify-start"
                   focusedClassName="!ring-2 !ring-white !bg-white/15"
                 >
                   {(f) => (
                     <>
                       <span
-                        className={`font-display text-[22px] font-bold leading-tight tabular-nums ${
+                        className={`font-display text-[17px] font-bold leading-tight tabular-nums ${
                           f ? 'text-[var(--lt-accent)]' : 'text-white'
                         }`}
                       >
                         {n}
                       </span>
-                      <span className="text-[#9ca3af] text-[12px] mt-1 line-clamp-2">
+                      <span className="text-[#8b92a1] text-[11px] mt-0.5 line-clamp-2">
                         {animeNames.get(n) ?? `Episode ${n}`}
                       </span>
                       {record?.episode === n ? (
-                        <span className="absolute right-2.5 top-2.5 text-[var(--lt-accent)] text-[11px] font-semibold">
+                        <span className="absolute right-2 top-2 text-[var(--lt-accent)] text-[10px] font-semibold">
                           Resume
                         </span>
                       ) : null}
@@ -377,11 +377,11 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
         ) : null}
 
         {(more.data?.length ?? 0) > 0 ? (
-          <div className="mt-9">
-            <h3 className="font-display text-[19px] font-semibold text-white mb-2">
+          <div className="mt-6">
+            <h3 className="font-display text-[14.5px] font-semibold text-white mb-1.5">
               {kind === 'mal' ? 'Popular anime' : 'More like this'}
             </h3>
-            <div className="flex overflow-x-auto no-scrollbar py-3">
+            <div className="flex overflow-x-auto no-scrollbar py-2">
               {more.data!.map((item) => (
                 <Poster
                   key={item.key}
@@ -397,22 +397,22 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
         ) : null}
 
         {(cast.data?.length ?? 0) > 0 ? (
-          <div className="mt-8">
-            <h3 className="font-display text-[19px] font-semibold text-white mb-2">Cast</h3>
-            <div className="flex overflow-x-auto no-scrollbar py-3 gap-4">
+          <div className="mt-5">
+            <h3 className="font-display text-[14.5px] font-semibold text-white mb-1.5">Cast</h3>
+            <div className="flex overflow-x-auto no-scrollbar py-2 gap-3">
               {cast.data!.map((item) => (
                 <Focusable
                   key={item.id}
                   rowId="title-cast"
                   zone="row"
-                  grow={1.06}
-                  className="w-[104px] shrink-0 flex flex-col items-center bg-transparent border-0 p-0"
+                  grow={1.05}
+                  className="w-[82px] shrink-0 flex flex-col items-center bg-transparent border-0 p-0"
                 >
                   {(f) => (
                     <>
                       <div
-                        className={`w-[86px] h-[86px] rounded-full overflow-hidden bg-[var(--lt-bg-surface)] flex items-center justify-center transition-all duration-150 ${
-                          f ? 'ring-[2.5px] ring-white' : 'ring-1 ring-white/10'
+                        className={`w-[64px] h-[64px] rounded-full overflow-hidden bg-[var(--lt-bg-surface)] flex items-center justify-center transition-all duration-150 ${
+                          f ? 'ring-[2px] ring-white' : 'ring-1 ring-white/10'
                         }`}
                       >
                         {item.photo ? (
@@ -425,19 +425,19 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <span className="text-[#9ca3af] text-[26px] font-bold">
+                          <span className="text-[#8b92a1] text-[18px] font-bold">
                             {item.name.slice(0, 1)}
                           </span>
                         )}
                       </div>
                       <span
-                        className={`text-[12px] font-medium mt-2 text-center truncate w-full ${
-                          f ? 'text-white' : 'text-[#d1d5db]'
+                        className={`text-[11px] font-medium mt-1.5 text-center truncate w-full ${
+                          f ? 'text-white' : 'text-[#c8cdd6]'
                         }`}
                       >
                         {item.name}
                       </span>
-                      <span className="text-[#6b7280] text-[11px] text-center truncate w-full">
+                      <span className="text-[#6b7280] text-[10px] text-center truncate w-full">
                         {item.role}
                       </span>
                     </>
@@ -453,10 +453,10 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
       {trailerOpen && trailerKey ? (
         <div
           data-focus-trap="true"
-          className="fixed inset-0 z-[95] bg-black/92 flex flex-col items-center justify-center p-10"
+          className="fixed inset-0 z-[95] bg-black/94 flex flex-col items-center justify-center p-7"
         >
-          <div className="w-full max-w-[1040px] flex items-center justify-between mb-3">
-            <div className="font-display text-white text-[20px] font-semibold truncate">
+          <div className="w-full max-w-[860px] flex items-center justify-between mb-2.5">
+            <div className="font-display text-white text-[15px] font-semibold truncate">
               {info.title} · Trailer
             </div>
             <Button
@@ -468,7 +468,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
               onPress={() => setTrailerOpen(false)}
             />
           </div>
-          <div className="w-full max-w-[1040px] aspect-video rounded-xl overflow-hidden bg-black ring-1 ring-white/15 shadow-2xl">
+          <div className="w-full max-w-[860px] aspect-video rounded-lg overflow-hidden bg-black ring-1 ring-white/14 shadow-2xl">
             <iframe
               src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&rel=0`}
               title={`${info.title} trailer`}

@@ -52,15 +52,16 @@ export function BrowseScreen({ active }: { active: boolean }) {
 
   return (
     <div className="flex flex-col h-full w-full bg-[var(--lt-bg-base)] overflow-hidden">
-      <div className="px-10 pt-8 pb-4 border-b border-white/6 shrink-0">
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-          <div>
-            <h1 className="font-display text-white text-[32px] font-bold leading-tight">
-              Browse by Genre
+      <div className="px-7 pt-5 pb-3 border-b border-white/[0.06] shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-2.5">
+          <div className="flex items-baseline gap-3">
+            <h1 className="font-display text-white text-[21px] font-bold tracking-tight leading-tight">
+              Browse
             </h1>
-            <p className="text-[#9ca3af] text-[14px] mt-1">
-              Explore {kind === 'movie' ? 'movies' : 'series'} by mood and category.
-            </p>
+            <span className="text-[#8b92a1] text-[12px]">
+              {selectedName} {kind === 'movie' ? 'Movies' : 'Series'}
+              {items.length ? ` · ${items.length}` : ''}
+            </span>
           </div>
           <div className="flex items-center">
             <Chip
@@ -79,7 +80,7 @@ export function BrowseScreen({ active }: { active: boolean }) {
           </div>
         </div>
 
-        <div className="flex overflow-x-auto no-scrollbar py-1">
+        <div className="flex overflow-x-auto no-scrollbar py-0.5">
           {genres.map((g) => (
             <Chip
               key={g.id}
@@ -92,37 +93,27 @@ export function BrowseScreen({ active }: { active: boolean }) {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto no-scrollbar px-10 py-6 pb-16">
+      <div className="flex-1 overflow-y-auto no-scrollbar px-7 py-4 pb-12">
         {itemsQuery.isLoading || genresQuery.isLoading ? (
           <Spinner text={`Loading ${selectedName}…`} />
         ) : itemsQuery.isError ? (
-          <div className="h-full flex flex-col items-center justify-center gap-3 text-[#9ca3af]">
+          <div className="h-full flex flex-col items-center justify-center gap-2 text-[#8b92a1] text-[13px]">
             <span>Couldn’t load {selectedName}.</span>
           </div>
         ) : items.length ? (
-          <>
-            <div className="flex items-baseline justify-between mb-4">
-              <h2 className="font-display text-[20px] font-semibold text-white">
-                {selectedName} {kind === 'movie' ? 'Movies' : 'Series'}
-              </h2>
-              <span className="text-[13px] text-[#9ca3af] tabular-nums">
-                {items.length} titles
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-y-5">
-              {items.map((item) => (
-                <Poster
-                  key={item.key}
-                  item={item}
-                  scope="browse"
-                  fid={item.key}
-                  onPress={open}
-                />
-              ))}
-            </div>
-          </>
+          <div className="flex flex-wrap gap-y-4">
+            {items.map((item) => (
+              <Poster
+                key={item.key}
+                item={item}
+                scope="browse"
+                fid={item.key}
+                onPress={open}
+              />
+            ))}
+          </div>
         ) : (
-          <div className="h-full flex items-center justify-center text-[#6b7280] text-[16px]">
+          <div className="h-full flex items-center justify-center text-[#6b7280] text-[13px]">
             No titles found in this genre.
           </div>
         )}

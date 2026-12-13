@@ -14,24 +14,48 @@
       for (var i = 0; i < list.length; i++) {
         var v = list[i];
         var r = v.getBoundingClientRect();
-        var s = (v.duration > 0 && isFinite(v.duration) ? 100000 : 0) + r.width * r.height / 100 + (v.currentTime > 0 ? 5000 : 0);
-        if (s > score) { score = s; best = v; }
+        var s =
+          (v.duration > 0 && isFinite(v.duration) ? 100000 : 0) +
+          (r.width * r.height) / 100 +
+          (v.currentTime > 0 ? 5000 : 0);
+        if (s > score) {
+          score = s;
+          best = v;
+        }
       }
       return best;
     }
-    function post(o) { o.lt = 1; try { window.top.postMessage(o, '*'); } catch (e) {} }
+
+    function post(o) {
+      o.lt = 1;
+      try {
+        window.top.postMessage(o, '*');
+      } catch (e) {}
+    }
+
     function tick(v, ev) {
       var d = v.duration;
-      post({ k: 'tick', t: v.currentTime || 0, d: isFinite(d) ? d : 0, p: v.paused, e: ev || 'time', ended: !!v.ended });
+      post({
+        k: 'tick',
+        t: v.currentTime || 0,
+        d: isFinite(d) ? d : 0,
+        p: v.paused,
+        e: ev || 'time',
+        ended: !!v.ended,
+      });
     }
+
     var hooked = [];
     function hook(v) {
       if (hooked.indexOf(v) >= 0) return;
       hooked.push(v);
       ['play', 'pause', 'ended', 'seeked'].forEach(function (name) {
-        v.addEventListener(name, function () { tick(v, name); });
+        v.addEventListener(name, function () {
+          tick(v, name);
+        });
       });
     }
+
     setInterval(function () {
       var v = bestVideo();
       if (!v) return;
@@ -39,7 +63,9 @@
       tick(v, 'time');
     }, 1000);
 
-    function toast(text) { post({ k: 'toast', text: text }); }
+    function toast(text) {
+      post({ k: 'toast', text: text });
+    }
 
     function subtitleTracks(v) {
       var out = [];
@@ -49,31 +75,47 @@
       }
       return out;
     }
+
     function cycleSubs(v) {
       var tracks = subtitleTracks(v);
-      if (!tracks.length) { toast('No subtitle tracks in this player'); return; }
+      if (!tracks.length) {
+        toast('No subtitle tracks available');
+        return;
+      }
       var cur = -1, i;
       for (i = 0; i < tracks.length; i++) if (tracks[i].mode === 'showing') cur = i;
-      var next = cur + 1; // after last -> off
+      var next = cur + 1;
       for (i = 0; i < tracks.length; i++) tracks[i].mode = 'disabled';
-      if (next >= tracks.length) { toast('Subtitles: off'); return; }
+      if (next >= tracks.length) {
+        toast('Subtitles off');
+        return;
+      }
       tracks[next].mode = 'showing';
-      toast('Subtitles: ' + (tracks[next].label || tracks[next].language || ('Track ' + (next + 1))));
+      toast('Subtitles: ' + (tracks[next].label || tracks[next].language || 'Track ' + (next + 1)));
     }
+
     function cycleAudio(v) {
       var at = v.audioTracks;
-      if (!at || at.length < 2) { toast('No other audio tracks in this player'); return; }
+      if (!at || at.length < 2) {
+        toast('No alternate audio tracks');
+        return;
+      }
       var cur = 0, i;
       for (i = 0; i < at.length; i++) if (at[i].enabled) cur = i;
       var next = (cur + 1) % at.length;
-      for (i = 0; i < at.length; i++) at[i].enabled = (i === next);
-      toast('Audio: ' + (at[next].label || at[next].language || ('Track ' + (next + 1))));
+      for (i = 0; i < at.length; i++) at[i].enabled = i === next;
+      toast('Audio: ' + (at[next].label || at[next].language || 'Track ' + (next + 1)));
     }
 
     function exec(v, m) {
       switch (m.cmd) {
         case 'toggle':
-          if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } else v.pause();
+          if (v.paused) {
+            var p = v.play();
+            if (p && p.catch) p.catch(function () {});
+          } else {
+            v.pause();
+          }
           break;
         case 'seek': {
           var d = isFinite(v.duration) ? v.duration : 1e9;
@@ -83,8 +125,12 @@
         case 'seekTo':
           if (typeof m.v === 'number' && m.v >= 0) v.currentTime = m.v;
           break;
-        case 'subs': cycleSubs(v); break;
-        case 'audio': cycleAudio(v); break;
+        case 'subs':
+          cycleSubs(v);
+          break;
+        case 'audio':
+          cycleAudio(v);
+          break;
       }
       tick(v, m.cmd);
     }
@@ -93,10 +139,15 @@
       var m = e.data;
       if (!m || m.ltc !== 1) return;
       var v = bestVideo();
-      if (v) { exec(v, m); return; }
+      if (v) {
+        exec(v, m);
+        return;
+      }
       var frames = document.querySelectorAll('iframe');
       for (var i = 0; i < frames.length; i++) {
-        try { frames[i].contentWindow.postMessage(m, '*'); } catch (_) {}
+        try {
+          frames[i].contentWindow.postMessage(m, '*');
+        } catch (_) {}
       }
     });
   } catch (_) {}

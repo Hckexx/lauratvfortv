@@ -32,7 +32,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
     id: 'home',
     label: 'Home',
     icon: (
-      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 10.5L12 3l9 7.5" />
         <path d="M5 9.5V20h14V9.5" />
       </svg>
@@ -42,7 +42,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
     id: 'browse',
     label: 'Browse',
     icon: (
-      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="3" width="7" height="7" rx="1.5" />
         <rect x="14" y="3" width="7" height="7" rx="1.5" />
         <rect x="3" y="14" width="7" height="7" rx="1.5" />
@@ -54,7 +54,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
     id: 'movies',
     label: 'Movies',
     icon: (
-      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <rect x="2" y="4" width="20" height="16" rx="2" />
         <path d="M7 4v16M17 4v16M2 9h5M17 9h5M2 15h5M17 15h5" />
       </svg>
@@ -64,7 +64,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
     id: 'shows',
     label: 'Series',
     icon: (
-      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <rect x="2" y="7" width="20" height="13" rx="2" />
         <path d="M8 21h8M9 3l3 4 3-4" />
       </svg>
@@ -74,7 +74,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
     id: 'anime',
     label: 'Anime',
     icon: (
-      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.7 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" />
       </svg>
     ),
@@ -83,7 +83,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
     id: 'search',
     label: 'Search',
     icon: (
-      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="11" cy="11" r="7" />
         <path d="M21 21l-4.35-4.35" />
       </svg>
@@ -93,7 +93,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
     id: 'list',
     label: 'My List',
     icon: (
-      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
       </svg>
     ),
@@ -102,7 +102,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
     id: 'settings',
     label: 'Settings',
     icon: (
-      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="12" r="3" />
         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
       </svg>
@@ -124,7 +124,7 @@ function Rail({
   const [expanded, setExpanded] = React.useState(false);
 
   return (
-    <div className="relative w-[72px] shrink-0 h-full z-30">
+    <div className="relative w-[56px] shrink-0 h-full z-30">
       <aside
         onMouseEnter={() => setExpanded(true)}
         onMouseLeave={() => setExpanded(false)}
@@ -134,25 +134,25 @@ function Rail({
             setExpanded(false);
           }
         }}
-        className={`absolute top-0 left-0 bottom-0 flex flex-col pt-7 px-3 border-r border-white/6 transition-[width,background-color] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`absolute top-0 left-0 bottom-0 flex flex-col pt-5 px-2 border-r border-white/[0.06] transition-[width,background-color] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           expanded
-            ? 'w-[216px] bg-[var(--lt-bg-surface)]/96 shadow-[20px_0_48px_rgba(0,0,0,0.75)]'
-            : 'w-[72px] bg-[var(--lt-bg-base)]/95'
+            ? 'w-[172px] bg-[var(--lt-bg-surface)]/95 backdrop-blur-md shadow-[16px_0_40px_rgba(0,0,0,0.72)]'
+            : 'w-[56px] bg-[var(--lt-bg-base)]/95'
         }`}
       >
-        <div className="h-9 flex items-center px-2 mb-5 overflow-hidden">
+        <div className="h-8 flex items-center px-2 mb-4 overflow-hidden">
           {expanded ? (
-            <span className="font-display text-white text-[22px] font-extrabold tracking-tight whitespace-nowrap">
+            <span className="font-display text-white text-[17px] font-extrabold tracking-tight whitespace-nowrap">
               Laura<span className="text-[var(--lt-accent)]">TV</span>
             </span>
           ) : (
-            <span className="font-display text-[22px] font-extrabold tracking-tight text-[var(--lt-accent)]">
+            <span className="font-display text-[17px] font-extrabold tracking-tight text-[var(--lt-accent)] mx-auto">
               L
             </span>
           )}
         </div>
 
-        <nav className="flex flex-col gap-1">
+        <nav className="flex flex-col gap-0.5">
           {TABS.map((t) => {
             const active = t.id === tab;
             return (
@@ -163,20 +163,20 @@ function Rail({
                 preferred={active}
                 onPress={() => onTab(t.id)}
                 grow={1.02}
-                className={`w-full h-11 rounded-lg px-3 flex items-center gap-3.5 transition-colors duration-150 ${
-                  active ? 'bg-white/10 text-white' : 'bg-transparent text-[#9ca3af]'
+                className={`w-full h-9 rounded-md px-2.5 flex items-center gap-3 transition-colors duration-150 ${
+                  active ? 'bg-white/[0.09] text-white' : 'bg-transparent text-[#8b92a1]'
                 }`}
-                focusedClassName="!bg-[var(--lt-accent)] !text-[#090b0f]"
+                focusedClassName="!bg-[var(--lt-accent)] !text-[#08090d]"
               >
                 {(f) => (
                   <>
-                    <span className={f ? 'text-[#090b0f]' : active ? 'text-[var(--lt-accent)]' : 'text-[#9ca3af]'}>
+                    <span className={f ? 'text-[#08090d]' : active ? 'text-[var(--lt-accent)]' : 'text-[#8b92a1]'}>
                       {t.icon}
                     </span>
                     <span
-                      className={`text-[15px] font-semibold whitespace-nowrap transition-opacity duration-150 ${
+                      className={`text-[12.5px] font-medium whitespace-nowrap transition-opacity duration-150 ${
                         expanded ? 'opacity-100' : 'opacity-0 pointer-events-none'
-                      } ${f ? 'text-[#090b0f]' : active ? 'text-white' : 'text-[#d1d5db]'}`}
+                      } ${f ? 'text-[#08090d] font-semibold' : active ? 'text-white' : 'text-[#c8cdd6]'}`}
                     >
                       {t.label}
                     </span>
@@ -189,26 +189,26 @@ function Rail({
 
         <div className="flex-1" />
 
-        <div className="pb-5">
+        <div className="pb-4">
           <Focusable
             zone="rail"
             onPress={onOpenInbox}
             grow={1.02}
-            className="w-full h-11 rounded-lg px-3 flex items-center gap-3.5 bg-transparent text-[#9ca3af] transition-colors duration-150"
-            focusedClassName="!bg-[var(--lt-accent)] !text-[#090b0f]"
+            className="w-full h-9 rounded-md px-2.5 flex items-center gap-3 bg-transparent text-[#8b92a1] transition-colors duration-150"
+            focusedClassName="!bg-[var(--lt-accent)] !text-[#08090d]"
           >
             {(f) => (
               <>
-                <span className={f ? 'text-[#090b0f]' : unreadInbox > 0 ? 'text-[var(--lt-accent)]' : 'text-[#9ca3af]'}>
-                  <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <span className={f ? 'text-[#08090d]' : unreadInbox > 0 ? 'text-[var(--lt-accent)]' : 'text-[#8b92a1]'}>
+                  <svg className="w-[17px] h-[17px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                     <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                   </svg>
                 </span>
                 <span
-                  className={`text-[14px] font-semibold whitespace-nowrap transition-opacity duration-150 ${
+                  className={`text-[12.5px] font-medium whitespace-nowrap transition-opacity duration-150 ${
                     expanded ? 'opacity-100' : 'opacity-0 pointer-events-none'
-                  } ${f ? 'text-[#090b0f]' : 'text-[#d1d5db]'}`}
+                  } ${f ? 'text-[#08090d] font-semibold' : 'text-[#c8cdd6]'}`}
                 >
                   Inbox{unreadInbox > 0 ? ` (${unreadInbox})` : ''}
                 </span>

@@ -9,7 +9,7 @@ function formatClock(d: Date) {
 
 /**
  * Lightweight ambient living-room screensaver cycling trending fanart backdrops
- * with slow GPU Ken Burns drift and a clean clock. Wakes immediately on any key or pointer action.
+ * with slow GPU Ken Burns drift and a refined clock. Wakes immediately on any key or pointer action.
  */
 export function AmbientScreensaver({
   active,
@@ -60,7 +60,6 @@ export function AmbientScreensaver({
       e.stopPropagation();
       onDismiss();
     };
-    // Small delay so the button press that triggered preview doesn't immediately dismiss
     const arm = setTimeout(() => {
       window.addEventListener('keydown', wake, { capture: true, once: true });
       window.addEventListener('mousedown', wake, { capture: true, once: true });
@@ -79,7 +78,7 @@ export function AmbientScreensaver({
   return (
     <div
       data-focus-trap="true"
-      className="fixed inset-0 z-[100] bg-[#090b0f] overflow-hidden select-none"
+      className="fixed inset-0 z-[100] bg-[#08090d] overflow-hidden select-none"
     >
       {current?.backdrop ? (
         <img
@@ -95,52 +94,52 @@ export function AmbientScreensaver({
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(180deg, rgba(9,11,15,0.35) 0%, rgba(9,11,15,0.18) 45%, rgba(9,11,15,0.92) 100%)',
+            'linear-gradient(180deg, rgba(8,9,13,0.32) 0%, rgba(8,9,13,0.16) 45%, rgba(8,9,13,0.92) 100%)',
         }}
       />
 
-      <div className="absolute top-10 left-12">
-        <span className="font-display text-[22px] font-bold tracking-tight text-white/85">
-          Laura<span className="text-[#e5b869]">TV</span>
+      <div className="absolute top-7 left-9">
+        <span className="font-display text-[17px] font-bold tracking-tight text-white/85">
+          Laura<span className="text-[var(--lt-accent)]">TV</span>
         </span>
       </div>
 
-      <div className="absolute top-10 right-12 text-right">
-        <div className="font-display text-[44px] leading-none font-semibold text-white/92 tabular-nums">
+      <div className="absolute top-7 right-9 text-right">
+        <div className="font-display text-[32px] leading-none font-semibold text-white/92 tabular-nums">
           {formatClock(now)}
         </div>
       </div>
 
-      <div className="absolute left-12 bottom-12 right-12 flex items-end justify-between gap-8">
-        <div className="max-w-2xl">
+      <div className="absolute left-9 bottom-9 right-9 flex items-end justify-between gap-6">
+        <div className="max-w-xl">
           {current ? (
             <>
-              <div className="flex items-center gap-2.5 text-[14px] text-[#d1d5db] mb-2">
-                <span className="text-[#e5b869] font-semibold">
+              <div className="flex items-center gap-2 text-[12px] text-[#c8cdd6] mb-1.5">
+                <span className="text-[var(--lt-accent)] font-semibold">
                   {current.kind === 'movie' ? 'Movie' : 'Series'}
                 </span>
                 {current.year ? (
                   <>
-                    <span className="text-white/30">·</span>
+                    <span className="text-white/25">·</span>
                     <span className="tabular-nums">{current.year}</span>
                   </>
                 ) : null}
                 {current.rating ? (
                   <>
-                    <span className="text-white/30">·</span>
+                    <span className="text-white/25">·</span>
                     <span className="tabular-nums">★ {current.rating.toFixed(1)}</span>
                   </>
                 ) : null}
               </div>
-              <h2 className="font-display text-[42px] leading-tight font-bold text-white text-balance">
+              <h2 className="font-display text-[28px] leading-tight font-bold text-white text-balance">
                 {current.title}
               </h2>
             </>
           ) : (
-            <h2 className="font-display text-[36px] font-bold text-white/80">Ambient mode</h2>
+            <h2 className="font-display text-[24px] font-bold text-white/80">Ambient mode</h2>
           )}
         </div>
-        <div className="text-[13px] text-white/55 whitespace-nowrap">
+        <div className="text-[11.5px] text-white/50 whitespace-nowrap">
           Press any key to resume
         </div>
       </div>
