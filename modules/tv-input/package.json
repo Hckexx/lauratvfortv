@@ -1,0 +1,7 @@
+{
+  "name": "tv-input",
+  "version": "1.0.0",
+  "description": "Sends a real touch to the screen so the TV cursor can click inside web players.",
+  "main": "index.js",
+  "license": "UNLICENSED"
+}

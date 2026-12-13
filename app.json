@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "LauraTV",
+    "slug": "lauratv-tv",
+    "version": "1.2.0",
+    "orientation": "landscape",
+    "icon": "./assets/icon.png",
+    "scheme": "lauratv-tv",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0d0f12"
+      },
+      "package": "in.lauratv.tv",
+      "versionCode": 4,
+      "backgroundColor": "#0d0f12",
+      "permissions": [
+        "INTERNET",
+        "WAKE_LOCK"
+      ]
+    },
+    "plugins": [
+      [
+        "@react-native-tvos/config-tv",
+        {
+          "isTV": true,
+          "androidTVBanner": "./assets/tv-banner.png",
+          "androidTVIcon": "./assets/icon.png"
+        }
+      ],
+      "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0d0f12",
+          "imageWidth": 220
+        }
+      ],
+      "expo-image",
+      "./plugins/with-tv-android",
+      "./plugins/with-release-signing"
+    ]
+  }
+}
