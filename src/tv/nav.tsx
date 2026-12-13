@@ -14,7 +14,7 @@ export type Route =
       episodeName?: string;
     };
 
-export type TabId = 'home' | 'movies' | 'shows' | 'anime' | 'search' | 'list' | 'settings';
+export type TabId = 'home' | 'browse' | 'movies' | 'shows' | 'anime' | 'search' | 'list' | 'settings';
 
 type Nav = {
   open: (r: Route) => void;

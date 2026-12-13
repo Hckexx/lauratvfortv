@@ -14,7 +14,7 @@ export const playerLogReset = (label: string) => {
 export const playerLog = (text: string) => {
   lines.push({ t: Date.now() - startedAt, text: text.length > 140 ? `${text.slice(0, 137)}...` : text });
   if (lines.length > MAX) lines.shift();
-  if (__DEV__) console.log(`[player +${Date.now() - startedAt}ms] ${text}`);
+  if (import.meta.env.DEV) console.log(`[player +${Date.now() - startedAt}ms] ${text}`);
 };
 
 export const playerLogText = () =>

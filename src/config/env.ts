@@ -1,5 +1,8 @@
 export const config = {
-  apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || 'https://ibrax-server.onrender.com/api/v1',
+  apiBaseUrl:
+    import.meta.env.VITE_API_BASE_URL?.trim() ||
+    import.meta.env.EXPO_PUBLIC_API_BASE_URL?.trim() ||
+    'https://ibrax-server.onrender.com/api/v1',
 
   tmdbImageBase: 'https://image.tmdb.org/t/p/w342',
   // w1280 is plenty for a 1080p TV and a lot lighter than "original".

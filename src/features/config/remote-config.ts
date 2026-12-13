@@ -16,8 +16,14 @@ export const DEFAULT_REMOTE_CONFIG: RemoteConfig = {
   adblock: { enabled: true, hosts: [], selectors: [] },
 };
 
-const URL_BASE = process.env.EXPO_PUBLIC_RELEASES_SUPABASE_URL?.trim();
-const ANON_KEY = process.env.EXPO_PUBLIC_RELEASES_SUPABASE_ANON_KEY?.trim();
+const URL_BASE = (
+  import.meta.env.VITE_RELEASES_SUPABASE_URL ||
+  import.meta.env.EXPO_PUBLIC_RELEASES_SUPABASE_URL
+)?.trim();
+const ANON_KEY = (
+  import.meta.env.VITE_RELEASES_SUPABASE_ANON_KEY ||
+  import.meta.env.EXPO_PUBLIC_RELEASES_SUPABASE_ANON_KEY
+)?.trim();
 const CACHE_KEY = '@laura_tv:remote_config';
 
 let current: RemoteConfig = DEFAULT_REMOTE_CONFIG;

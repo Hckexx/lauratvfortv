@@ -1,0 +1,5 @@
+{
+  "name": "LauraTV",
+  "description": "TV-style streaming interface for browsing and watching movies, series, and anime with D-pad/keyboard navigation, watchlist, and continue watching.",
+  "requestFramePermissions": []
+}

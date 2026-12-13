@@ -1,220 +1,446 @@
 import React from 'react';
-import {
-  Animated, Dimensions, Pressable, StyleSheet, Text, TVFocusGuideView, View,
-  type StyleProp, type ViewStyle,
-} from 'react-native';
-import { C, u } from './ui';
-import { nativeTap, hasNativeTap } from './native-input';
 import { useBackHandler } from './nav';
-import { RemoteKeysBridge, hasNativeKeys, useKeyCapture, useRemoteKeys } from './keys';
+import { usePlaybackPrefs, type CursorSpeed } from '../features/player/subtitle-audio-pref';
 
-/**
- * Where the viewer last was on each screen, so coming back from a title page puts the focus ring back on the
- * same poster instead of jumping to the top-left.
- */
-const memory: Record<string, string> = {};
-export const rememberFocus = (scope: string, id: string) => { memory[scope] = id; };
-export const recalledFocus = (scope: string): string | undefined => memory[scope];
-
-/** The element that had the focus ring just before the cursor took over, so it can be given back. */
-let lastFocused: { current: any } | null = null;
-
-type Props = {
-  children: React.ReactNode | ((focused: boolean) => React.ReactNode);
-  onPress?: () => void;
-  onLongPress?: () => void;
-  onFocus?: () => void;
-  style?: StyleProp<ViewStyle>;
-  /** Style for the wrapper that does the growing (rarely needed). */
-  outerStyle?: StyleProp<ViewStyle>;
-  focusedStyle?: StyleProp<ViewStyle>;
-  /** Ask the TV to put the focus ring here (on mount, and when this turns true). */
-  preferred?: boolean;
-  /** Only the first of these is honoured by "preferred" at mount; set false to skip the later nudge. */
-  nudge?: boolean;
-  scope?: string;
-  fid?: string;
-  /** How much to grow when focused (1 = not at all). */
-  grow?: number;
-  disabled?: boolean;
+type CursorContextValue = {
+  enabled: boolean;
+  setEnabled: (v: boolean) => void;
+  toggle: () => void;
 };
 
-/** The one building block for everything you can select with the remote. */
-export function Focusable({
-  children, onPress, onLongPress, onFocus, style, outerStyle, focusedStyle, preferred, nudge = true,
-  scope, fid, grow = 1.06, disabled,
-}: Props) {
-  const [focused, setFocused] = React.useState(false);
-  const scale = React.useRef(new Animated.Value(1)).current;
-  const ref = React.useRef<any>(null);
+const CursorContext = React.createContext<CursorContextValue>({
+  enabled: false,
+  setEnabled: () => {},
+  toggle: () => {},
+});
 
-  React.useEffect(() => {
-    Animated.timing(scale, { toValue: focused ? grow : 1, duration: 120, useNativeDriver: true }).start();
-  }, [focused, grow, scale]);
+const recalled = new Map<string, string>();
+let cursorEnabledGlobal = false;
+let fallbackClick: ((x: number, y: number) => void) | null = null;
+let spatialNavigationPaused = false;
 
-  // hasTVPreferredFocus only works when the view appears; this nudge covers "it was already on screen".
-  // Callers must only set `preferred` for a short moment (never follow the user's focus with it), otherwise
-  // the nudge pulls focus back to a place the user has already left.
-  React.useEffect(() => {
-    if (!preferred || !nudge) return;
-    const t = setTimeout(() => {
-      try { ref.current?.requestTVFocus?.(); } catch { /* older builds: the prop alone has to do */ }
-    }, 90);
-    return () => clearTimeout(t);
-  }, [preferred, nudge]);
-
-  return (
-    <Animated.View style={[outerStyle, { transform: [{ scale }], zIndex: focused ? 20 : 0 }]}>
-      <Pressable
-        ref={ref}
-        collapsable={false}
-        focusable={!disabled}
-        hasTVPreferredFocus={!!preferred}
-        onPress={onPress}
-        onLongPress={onLongPress}
-        onFocus={() => {
-          setFocused(true);
-          lastFocused = ref;
-          if (scope && fid) rememberFocus(scope, fid);
-          onFocus?.();
-        }}
-        onBlur={() => setFocused(false)}
-        style={[style, focused && (focusedStyle ?? { borderColor: C.accent.primary })]}
-      >
-        {typeof children === 'function' ? children(focused) : children}
-      </Pressable>
-    </Animated.View>
-  );
+export function setSpatialNavigationPaused(paused: boolean) {
+  spatialNavigationPaused = paused;
 }
 
-// ------------------------------------------------------------------------------------------------
-// Cursor: press MENU (the ≡ key) anywhere, or choose "Cursor" in Settings / the player menu.
-// Arrows move the dot, OK sends a real tap at that spot, Back switches the cursor off.
-// ------------------------------------------------------------------------------------------------
-type CursorCtx = { enabled: boolean; setEnabled: (v: boolean) => void };
-const CursorContext = React.createContext<CursorCtx>({ enabled: false, setEnabled: () => {} });
-export const useTvCursor = () => React.useContext(CursorContext);
+export function recalledFocus(scope: string): string | null {
+  return recalled.get(scope) ?? null;
+}
 
-let cursorOn = false;
-/** Synchronous answer for key handlers (React state would lag a render behind). */
-export const isCursorOn = () => cursorOn;
+export function isCursorOn(): boolean {
+  return cursorEnabledGlobal;
+}
 
-/** Optional extra: screens can say how to click when the native tap is missing (e.g. the player's script). */
-let fallbackTap: ((fx: number, fy: number) => void) | null = null;
-export const setCursorFallback = (fn: ((fx: number, fy: number) => void) | null) => { fallbackTap = fn; };
+export function setCursorFallback(fn: ((x: number, y: number) => void) | null) {
+  fallbackClick = fn;
+}
+
+export function triggerCursorFallback(x: number, y: number) {
+  fallbackClick?.(x, y);
+}
+
+export function useTvCursor() {
+  return React.useContext(CursorContext);
+}
+
+const SPEED_PROFILE: Record<CursorSpeed, { base: number; max: number; accel: number }> = {
+  normal: { base: 460, max: 1120, accel: 1600 },
+  fast: { base: 680, max: 1680, accel: 2600 },
+  turbo: { base: 940, max: 2300, accel: 3600 },
+};
+
+function isVisibleElement(el: HTMLElement): boolean {
+  if (el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 2 && r.height > 2;
+}
+
+function getActiveFocusRoot(): ParentNode {
+  const traps = Array.from(document.querySelectorAll<HTMLElement>('[data-focus-trap="true"]')).filter(
+    isVisibleElement,
+  );
+  return traps.length ? traps[traps.length - 1] : document;
+}
+
+/**
+ * Geometric 2D TV D-pad spatial focus engine.
+ * Finds the best candidate in the pressed direction with same-row affinity and smooth scrollIntoView.
+ */
+function moveSpatialFocus(dir: 'left' | 'right' | 'up' | 'down'): boolean {
+  const root = getActiveFocusRoot();
+  const candidates = Array.from(root.querySelectorAll<HTMLElement>('[data-focusable="true"]')).filter(
+    isVisibleElement,
+  );
+  if (!candidates.length) return false;
+
+  const active = document.activeElement as HTMLElement | null;
+  const current = active && candidates.includes(active) ? active : null;
+
+  if (!current) {
+    const pref = candidates.find((c) => c.dataset.preferred === 'true') ?? candidates[0];
+    pref.focus({ preventScroll: true });
+    pref.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    return true;
+  }
+
+  const cr = current.getBoundingClientRect();
+  const cx = cr.left + cr.width / 2;
+  const cy = cr.top + cr.height / 2;
+  const curRow = current.dataset.rowId;
+  const curZone = current.dataset.zone;
+
+  let best: HTMLElement | null = null;
+  let bestScore = Infinity;
+
+  for (const el of candidates) {
+    if (el === current) continue;
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const dx = x - cx;
+    const dy = y - cy;
+
+    let primary = 0;
+    let perp = 0;
+
+    if (dir === 'right') {
+      if (dx <= 6) continue;
+      primary = dx;
+      perp = Math.abs(dy);
+    } else if (dir === 'left') {
+      if (dx >= -6) continue;
+      primary = -dx;
+      perp = Math.abs(dy);
+    } else if (dir === 'down') {
+      if (dy <= 6) continue;
+      primary = dy;
+      perp = Math.abs(dx);
+    } else {
+      if (dy >= -6) continue;
+      primary = -dy;
+      perp = Math.abs(dx);
+    }
+
+    // Keep Left/Right strictly inside the same visual row unless crossing into/out of the side rail
+    const targetRow = el.dataset.rowId;
+    const targetZone = el.dataset.zone;
+    if ((dir === 'left' || dir === 'right') && curRow && targetRow && curRow !== targetRow) {
+      continue;
+    }
+
+    // Penalize large off-axis jumps so horizontal rows stay locked horizontally
+    const perpWeight = dir === 'left' || dir === 'right' ? 4.2 : 2.1;
+    let score = primary + perp * perpWeight;
+
+    // Slight affinity when staying in the same row or returning to active rail tab
+    if (curRow && targetRow === curRow) score *= 0.72;
+    if (dir === 'left' && curZone !== 'rail' && targetZone === 'rail' && el.dataset.activeTab === 'true') {
+      score *= 0.55;
+    }
+    if (dir === 'right' && curZone === 'rail' && targetZone !== 'rail') {
+      score *= 0.8;
+    }
+
+    if (score < bestScore) {
+      bestScore = score;
+      best = el;
+    }
+  }
+
+  if (!best) return false;
+  best.focus({ preventScroll: true });
+  best.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  return true;
+}
 
 export function TvCursorProvider({ children }: { children: React.ReactNode }) {
   const [enabled, setEnabledState] = React.useState(false);
-  const [pos, setPos] = React.useState({ x: 0.5, y: 0.5 });
-  const posRef = React.useRef(pos);
-  posRef.current = pos;
-  const streak = React.useRef({ at: 0, n: 0 });
-  const ripple = React.useRef(new Animated.Value(0)).current;
-  const [rippleAt, setRippleAt] = React.useState(pos);
+  const [clicking, setClicking] = React.useState(false);
+  const prefs = usePlaybackPrefs();
+
+  const posRef = React.useRef({ x: 640, y: 360 });
+  const dotRef = React.useRef<HTMLDivElement>(null);
+  const heldRef = React.useRef({ left: false, right: false, up: false, down: false });
+  const holdStartRef = React.useRef(0);
+  const speedRef = React.useRef<CursorSpeed>(prefs.cursorSpeed);
+  speedRef.current = prefs.cursorSpeed;
 
   const setEnabled = React.useCallback((v: boolean) => {
-    cursorOn = v;
+    cursorEnabledGlobal = v;
     setEnabledState(v);
-    if (!v) {
-      // give the focus ring back to whatever had it
-      setTimeout(() => { try { lastFocused?.current?.requestTVFocus?.(); } catch { /* ignore */ } }, 120);
+    if (v && typeof window !== 'undefined') {
+      posRef.current = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5 };
+      heldRef.current = { left: false, right: false, up: false, down: false };
     }
   }, []);
 
-  const click = React.useCallback(async () => {
-    const { x, y } = posRef.current;
-    setRippleAt({ x, y });
-    ripple.setValue(0);
-    Animated.timing(ripple, { toValue: 1, duration: 420, useNativeDriver: true }).start();
-    const ok = hasNativeTap() ? await nativeTap(x, y) : false;
-    if (!ok) fallbackTap?.(x, y);
-  }, [ripple]);
+  const toggle = React.useCallback(() => {
+    setEnabled(!cursorEnabledGlobal);
+  }, [setEnabled]);
 
   useBackHandler(() => {
-    if (!cursorOn) return false;
+    if (!cursorEnabledGlobal) return false;
     setEnabled(false);
     return true;
   }, true);
 
-  // While the cursor is on, arrows and OK belong to it (swallowed at the window, so no focus ring wandering).
-  useKeyCapture(enabled, ['up', 'down', 'left', 'right', 'select']);
+  // Global D-pad spatial navigation when cursor is OFF, plus M/ContextMenu cursor toggle
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInput = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
 
-  useRemoteKeys((key) => {
-    if (key === 'menu') { setEnabled(!cursorOn); return; }
-    if (!cursorOn) return;
-    if (key === 'select' || key === 'longSelect') { if (key === 'select') void click(); return; }
-    if (key === 'left' || key === 'right' || key === 'up' || key === 'down') {
-      const now = Date.now();
-      const s = streak.current;
-      s.n = now - s.at < 220 ? Math.min(s.n + 1, 24) : 0;
-      s.at = now;
-      // Starts slow for precision, speeds up while the key is held.
-      const dx = 0.007 + s.n * 0.0022;
-      const dy = dx * 1.78;
-      setPos((p) => ({
-        x: Math.max(0.004, Math.min(0.996, p.x + (key === 'left' ? -dx : key === 'right' ? dx : 0))),
-        y: Math.max(0.006, Math.min(0.994, p.y + (key === 'up' ? -dy : key === 'down' ? dy : 0))),
-      }));
-    }
-  });
+      if ((e.key === 'ContextMenu' || (e.key === 'c' && e.altKey)) && !isInput) {
+        e.preventDefault();
+        toggle();
+        return;
+      }
 
-  const value = React.useMemo(() => ({ enabled, setEnabled }), [enabled, setEnabled]);
-  const { width, height } = Dimensions.get('window');
+      if (cursorEnabledGlobal) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          if (!heldRef.current.left) holdStartRef.current = performance.now();
+          heldRef.current.left = true;
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          if (!heldRef.current.right) holdStartRef.current = performance.now();
+          heldRef.current.right = true;
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (!heldRef.current.up) holdStartRef.current = performance.now();
+          heldRef.current.up = true;
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (!heldRef.current.down) holdStartRef.current = performance.now();
+          heldRef.current.down = true;
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          const { x, y } = posRef.current;
+          setClicking(true);
+          setTimeout(() => setClicking(false), 160);
+          const hit = document.elementFromPoint(x, y) as HTMLElement | null;
+          if (hit && hit.tagName !== 'IFRAME') {
+            hit.focus?.();
+            hit.click?.();
+          } else {
+            triggerCursorFallback(x / window.innerWidth, y / window.innerHeight);
+          }
+        }
+        return;
+      }
+
+      if (spatialNavigationPaused) return;
+      if (isInput && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+
+      if (e.key === 'ArrowLeft') {
+        if (moveSpatialFocus('left')) e.preventDefault();
+      } else if (e.key === 'ArrowRight') {
+        if (moveSpatialFocus('right')) e.preventDefault();
+      } else if (e.key === 'ArrowUp') {
+        if (moveSpatialFocus('up')) e.preventDefault();
+      } else if (e.key === 'ArrowDown') {
+        if (moveSpatialFocus('down')) e.preventDefault();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') heldRef.current.left = false;
+      if (e.key === 'ArrowRight') heldRef.current.right = false;
+      if (e.key === 'ArrowUp') heldRef.current.up = false;
+      if (e.key === 'ArrowDown') heldRef.current.down = false;
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [toggle]);
+
+  // 60fps smooth accelerated GPU cursor loop (zero React re-renders per frame)
+  React.useEffect(() => {
+    if (!enabled) return;
+    let raf = 0;
+    let lastTs = performance.now();
+
+    const step = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+
+      const h = heldRef.current;
+      let vx = (h.right ? 1 : 0) - (h.left ? 1 : 0);
+      let vy = (h.down ? 1 : 0) - (h.up ? 1 : 0);
+
+      if (vx !== 0 || vy !== 0) {
+        const len = Math.hypot(vx, vy);
+        vx /= len;
+        vy /= len;
+        const holdSec = Math.max(0, (now - holdStartRef.current) / 1000);
+        const profile = SPEED_PROFILE[speedRef.current];
+        const speed = Math.min(profile.max, profile.base + holdSec * profile.accel);
+        posRef.current.x = Math.max(8, Math.min(window.innerWidth - 8, posRef.current.x + vx * speed * dt));
+        posRef.current.y = Math.max(8, Math.min(window.innerHeight - 8, posRef.current.y + vy * speed * dt));
+      }
+
+      if (dotRef.current) {
+        dotRef.current.style.transform = `translate3d(${posRef.current.x}px, ${posRef.current.y}px, 0)`;
+      }
+      raf = requestAnimationFrame(step);
+    };
+
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [enabled]);
+
+  const value = React.useMemo(() => ({ enabled, setEnabled, toggle }), [enabled, setEnabled, toggle]);
 
   return (
     <CursorContext.Provider value={value}>
-      <View style={styles.fill}>
-        <RemoteKeysBridge />
-        {children}
-        {enabled ? (
-          <TVFocusGuideView style={StyleSheet.absoluteFill} pointerEvents="box-none" trapFocusUp trapFocusDown trapFocusLeft trapFocusRight>
-            {!hasNativeKeys() ? (
-              // No native key hook in this build: a tiny focusable holds the remote and OK becomes the tap.
-              <Pressable
-                focusable
-                hasTVPreferredFocus
-                onPress={() => void click()}
-                style={styles.sink}
-                ref={(r: any) => { setTimeout(() => { try { r?.requestTVFocus?.(); } catch { /* ignore */ } }, 60); }}
-              />
-            ) : null}
-            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              <Animated.View
-                style={[
-                  styles.ripple,
-                  {
-                    left: rippleAt.x * width - u(30), top: rippleAt.y * height - u(30),
-                    opacity: ripple.interpolate({ inputRange: [0, 1], outputRange: [0.8, 0] }),
-                    transform: [{ scale: ripple.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1.6] }) }],
-                  },
-                ]}
-              />
-              <View style={[styles.cursor, { left: pos.x * width - u(13), top: pos.y * height - u(13) }]}>
-                <View style={styles.cursorDot} />
-              </View>
-              <View style={styles.hint}>
-                <Text style={styles.hintText}>CURSOR  ·  arrows move  ·  OK taps  ·  Back or Menu turns it off</Text>
-              </View>
-            </View>
-          </TVFocusGuideView>
-        ) : null}
-      </View>
+      {children}
+      {enabled ? (
+        <>
+          <div className="pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 z-[120] px-4 py-1.5 rounded-full bg-[#12151c]/90 border border-white/12 text-xs text-[#f5f6f8] shadow-lg">
+            TV Cursor active · Arrows move · Enter clicks · Esc exits
+          </div>
+          <div
+            ref={dotRef}
+            className="pointer-events-none fixed top-0 left-0 z-[130] will-change-transform"
+            style={{
+              transform: `translate3d(${posRef.current.x}px, ${posRef.current.y}px, 0)`,
+            }}
+          >
+            <div
+              className={`-ml-3.5 -mt-3.5 w-7 h-7 rounded-full border-2 border-[#e5b869] bg-[#e5b869]/20 flex items-center justify-center transition-transform duration-100 ${
+                clicking ? 'scale-75 bg-[#e5b869]/60' : 'scale-100'
+              }`}
+            >
+              <div className="w-2 h-2 rounded-full bg-white" />
+            </div>
+          </div>
+        </>
+      ) : null}
     </CursorContext.Provider>
   );
 }
 
-const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  sink: { position: 'absolute', left: 0, top: 0, width: 2, height: 2, opacity: 0.01 },
-  cursor: {
-    position: 'absolute', width: u(26), height: u(26), borderRadius: u(13), borderWidth: u(3), borderColor: '#fff',
-    backgroundColor: 'rgba(229,184,105,0.55)', alignItems: 'center', justifyContent: 'center',
-  },
-  cursorDot: { width: u(6), height: u(6), borderRadius: u(3), backgroundColor: '#fff' },
-  ripple: { position: 'absolute', width: u(60), height: u(60), borderRadius: u(30), borderWidth: u(3), borderColor: C.accent.primary },
-  hint: {
-    position: 'absolute', bottom: u(18), alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.78)',
-    borderRadius: u(18), paddingHorizontal: u(16), paddingVertical: u(7),
-  },
-  hintText: { color: '#fff', fontSize: u(12), fontWeight: '700' },
-});
+export function Focusable({
+  children,
+  onPress,
+  onLongPress,
+  onFocus,
+  scope,
+  fid,
+  rowId,
+  zone,
+  activeTab,
+  preferred,
+  className = '',
+  focusedClassName = '',
+  grow = 1.04,
+  title,
+}: {
+  children: React.ReactNode | ((focused: boolean) => React.ReactNode);
+  onPress?: () => void;
+  onLongPress?: () => void;
+  onFocus?: () => void;
+  scope?: string;
+  fid?: string;
+  rowId?: string;
+  zone?: 'rail' | 'hero' | 'row' | 'grid' | 'modal';
+  activeTab?: boolean;
+  preferred?: boolean;
+  className?: string;
+  focusedClassName?: string;
+  grow?: number;
+  title?: string;
+}) {
+  const [focused, setFocused] = React.useState(false);
+  const btnRef = React.useRef<HTMLButtonElement>(null);
+  const holdTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const didLongPress = React.useRef(false);
+
+  React.useEffect(() => {
+    if (preferred && btnRef.current) {
+      btnRef.current.focus({ preventScroll: true });
+    }
+  }, [preferred]);
+
+  React.useEffect(() => {
+    return () => {
+      if (holdTimer.current) clearTimeout(holdTimer.current);
+    };
+  }, []);
+
+  const handleFocus = () => {
+    setFocused(true);
+    if (scope && fid) recalled.set(scope, fid);
+    onFocus?.();
+  };
+
+  const handleBlur = () => {
+    setFocused(false);
+  };
+
+  const startHold = () => {
+    if (!onLongPress) return;
+    didLongPress.current = false;
+    holdTimer.current = setTimeout(() => {
+      didLongPress.current = true;
+      onLongPress();
+    }, 650);
+  };
+
+  const cancelHold = () => {
+    if (holdTimer.current) {
+      clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+  };
+
+  const handleClick = () => {
+    if (didLongPress.current) {
+      didLongPress.current = false;
+      return;
+    }
+    onPress?.();
+  };
+
+  return (
+    <button
+      ref={btnRef}
+      type="button"
+      title={title}
+      data-focusable="true"
+      data-row-id={rowId}
+      data-zone={zone}
+      data-active-tab={activeTab ? 'true' : undefined}
+      data-preferred={preferred ? 'true' : undefined}
+      onClick={handleClick}
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+      onMouseEnter={() => {
+        setFocused(true);
+        if (scope && fid) recalled.set(scope, fid);
+        onFocus?.();
+      }}
+      onMouseLeave={() => setFocused(false)}
+      onMouseDown={startHold}
+      onMouseUp={cancelHold}
+      onContextMenu={
+        onLongPress
+          ? (e) => {
+              e.preventDefault();
+              onLongPress();
+            }
+          : undefined
+      }
+      style={focused && grow !== 1 ? { transform: `scale3d(${grow}, ${grow}, 1)` } : undefined}
+      className={`cursor-pointer select-none text-left outline-none will-change-transform transition-transform duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${className} ${
+        focused ? focusedClassName : ''
+      }`}
+    >
+      {typeof children === 'function' ? children(focused) : children}
+    </button>
+  );
+}

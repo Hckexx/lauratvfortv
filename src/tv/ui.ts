@@ -1,12 +1,7 @@
-import { Dimensions } from 'react-native';
 import { colors } from '../theme/colors';
 
-/**
- * Everything is designed for a 1280 x 720 dp screen (what Fire TV and most Android TVs report) and scaled
- * from there, so it looks the same on a 4K TV that reports a different density.
- */
-const width = Dimensions.get('window').width;
-const SCALE = Math.min(2, Math.max(0.75, width / 1280));
+const width = typeof window !== 'undefined' ? window.innerWidth : 1280;
+const SCALE = Math.min(1.35, Math.max(0.85, width / 1280));
 export const u = (n: number) => Math.round(n * SCALE);
 
 export const C = {
@@ -15,18 +10,18 @@ export const C = {
 };
 
 export const SIZE = {
-  rail: u(176),
-  pad: u(44),
-  poster: u(132),
-  posterH: u(198),
-  still: u(214),
-  stillH: u(120),
+  rail: 184,
+  pad: 44,
+  poster: 142,
+  posterH: 213,
+  still: 224,
+  stillH: 126,
 };
 
 export const FONT = {
-  hero: u(34),
-  h1: u(26),
-  h2: u(20),
-  body: u(16),
-  small: u(13),
+  hero: 34,
+  h1: 26,
+  h2: 20,
+  body: 16,
+  small: 13,
 };

@@ -1,6 +1,6 @@
 export interface WatchlistItem {
   id: number;
-  mediaType: 'movie' | 'tv';
+  mediaType: 'movie' | 'tv' | 'mal';
   title: string;
   posterPath: string | null;
   rating?: number;

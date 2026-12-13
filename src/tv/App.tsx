@@ -1,69 +1,238 @@
 import React from 'react';
-import { AppState, BackHandler, StatusBar, StyleSheet, Text, TVFocusGuideView, View } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Focusable, TvCursorProvider } from './focus';
 import { Gates } from './Gates';
 import { NavContext, runBackInterceptors, type Route, type TabId } from './nav';
 import { RowsScreen } from './RowsScreen';
+import { BrowseScreen } from './BrowseScreen';
+import { AnimeScreen } from './AnimeScreen';
 import { SearchScreen } from './SearchScreen';
 import { SettingsScreen } from './SettingsScreen';
 import { TitleScreen } from './TitleScreen';
 import { WatchScreen } from './WatchScreen';
-import { ANIME_ROWS, HOME_ROWS, LIBRARY_ROWS, MOVIE_ROWS, SHOW_ROWS } from './data';
-import { C, FONT, SIZE, u } from './ui';
+import { AmbientScreensaver } from './Screensaver';
+import { InboxModal } from './InboxModal';
+import { HOME_ROWS, LIBRARY_ROWS, MOVIE_ROWS, SHOW_ROWS } from './data';
 import { refreshRemoteConfig } from '../features/config/remote-config';
+import { usePlaybackPrefs } from '../features/player/subtitle-audio-pref';
+import { loadThemePreset } from '../theme/preferences';
+import { useInbox } from '../features/inbox/inbox-store';
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 1000 * 60 * 5, retry: 2, refetchOnWindowFocus: false } },
+  defaultOptions: {
+    queries: { staleTime: 1000 * 60 * 5, gcTime: 1000 * 60 * 15, retry: 2, refetchOnWindowFocus: false },
+  },
 });
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: 'home', label: 'Home' },
-  { id: 'movies', label: 'Movies' },
-  { id: 'shows', label: 'Series' },
-  { id: 'anime', label: 'Anime' },
-  { id: 'search', label: 'Search' },
-  { id: 'list', label: 'My list' },
-  { id: 'settings', label: 'Settings' },
+const TAB_EVICT_MS = 45_000;
+const MAX_MOUNTED_TABS = 2;
+
+const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
+  {
+    id: 'home',
+    label: 'Home',
+    icon: (
+      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 10.5L12 3l9 7.5" />
+        <path d="M5 9.5V20h14V9.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'browse',
+    label: 'Browse',
+    icon: (
+      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'movies',
+    label: 'Movies',
+    icon: (
+      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="M7 4v16M17 4v16M2 9h5M17 9h5M2 15h5M17 15h5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'shows',
+    label: 'Series',
+    icon: (
+      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="7" width="20" height="13" rx="2" />
+        <path d="M8 21h8M9 3l3 4 3-4" />
+      </svg>
+    ),
+  },
+  {
+    id: 'anime',
+    label: 'Anime',
+    icon: (
+      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.7 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" />
+      </svg>
+    ),
+  },
+  {
+    id: 'search',
+    label: 'Search',
+    icon: (
+      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="11" cy="11" r="7" />
+        <path d="M21 21l-4.35-4.35" />
+      </svg>
+    ),
+  },
+  {
+    id: 'list',
+    label: 'My List',
+    icon: (
+      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+      </svg>
+    ),
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    icon: (
+      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg>
+    ),
+  },
 ];
 
-function Rail({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => void }) {
-  // Focus only previews the focus ring. A tab changes only after Select/OK,
-  // so quickly browsing the rail cannot unexpectedly swap the whole screen.
+function Rail({
+  tab,
+  onTab,
+  unreadInbox,
+  onOpenInbox,
+}: {
+  tab: TabId;
+  onTab: (t: TabId) => void;
+  unreadInbox: number;
+  onOpenInbox: () => void;
+}) {
+  const [expanded, setExpanded] = React.useState(false);
+
   return (
-    <TVFocusGuideView autoFocus style={s.rail}>
-      <View style={s.brand}>
-        <Text style={s.brandText}>Laura<Text style={{ color: C.accent.primary }}>TV</Text></Text>
-      </View>
-      {TABS.map((t) => (
-        <Focusable
-          key={t.id}
-          preferred={t.id === tab}
-          nudge={false}
-          onPress={() => onTab(t.id)}
-          grow={1.03}
-          style={s.railItem}
-          focusedStyle={s.railItemFocused}
-        >
-          {(f) => (
-            <View style={s.railInner}>
-              <View style={[s.railBar, t.id === tab && s.railBarOn]} />
-              <Text style={[s.railText, t.id === tab && s.railTextOn, f && s.railTextFocused]}>{t.label}</Text>
-            </View>
+    <div className="relative w-[72px] shrink-0 h-full z-30">
+      <aside
+        onMouseEnter={() => setExpanded(true)}
+        onMouseLeave={() => setExpanded(false)}
+        onFocusCapture={() => setExpanded(true)}
+        onBlurCapture={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setExpanded(false);
+          }
+        }}
+        className={`absolute top-0 left-0 bottom-0 flex flex-col pt-7 px-3 border-r border-white/6 transition-[width,background-color] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          expanded
+            ? 'w-[216px] bg-[var(--lt-bg-surface)]/96 shadow-[20px_0_48px_rgba(0,0,0,0.75)]'
+            : 'w-[72px] bg-[var(--lt-bg-base)]/95'
+        }`}
+      >
+        <div className="h-9 flex items-center px-2 mb-5 overflow-hidden">
+          {expanded ? (
+            <span className="font-display text-white text-[22px] font-extrabold tracking-tight whitespace-nowrap">
+              Laura<span className="text-[var(--lt-accent)]">TV</span>
+            </span>
+          ) : (
+            <span className="font-display text-[22px] font-extrabold tracking-tight text-[var(--lt-accent)]">
+              L
+            </span>
           )}
-        </Focusable>
-      ))}
-      <View style={{ flex: 1 }} />
-      <Text style={s.railHint}>≡  MENU key turns the cursor on</Text>
-    </TVFocusGuideView>
+        </div>
+
+        <nav className="flex flex-col gap-1">
+          {TABS.map((t) => {
+            const active = t.id === tab;
+            return (
+              <Focusable
+                key={t.id}
+                zone="rail"
+                activeTab={active}
+                preferred={active}
+                onPress={() => onTab(t.id)}
+                grow={1.02}
+                className={`w-full h-11 rounded-lg px-3 flex items-center gap-3.5 transition-colors duration-150 ${
+                  active ? 'bg-white/10 text-white' : 'bg-transparent text-[#9ca3af]'
+                }`}
+                focusedClassName="!bg-[var(--lt-accent)] !text-[#090b0f]"
+              >
+                {(f) => (
+                  <>
+                    <span className={f ? 'text-[#090b0f]' : active ? 'text-[var(--lt-accent)]' : 'text-[#9ca3af]'}>
+                      {t.icon}
+                    </span>
+                    <span
+                      className={`text-[15px] font-semibold whitespace-nowrap transition-opacity duration-150 ${
+                        expanded ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                      } ${f ? 'text-[#090b0f]' : active ? 'text-white' : 'text-[#d1d5db]'}`}
+                    >
+                      {t.label}
+                    </span>
+                  </>
+                )}
+              </Focusable>
+            );
+          })}
+        </nav>
+
+        <div className="flex-1" />
+
+        <div className="pb-5">
+          <Focusable
+            zone="rail"
+            onPress={onOpenInbox}
+            grow={1.02}
+            className="w-full h-11 rounded-lg px-3 flex items-center gap-3.5 bg-transparent text-[#9ca3af] transition-colors duration-150"
+            focusedClassName="!bg-[var(--lt-accent)] !text-[#090b0f]"
+          >
+            {(f) => (
+              <>
+                <span className={f ? 'text-[#090b0f]' : unreadInbox > 0 ? 'text-[var(--lt-accent)]' : 'text-[#9ca3af]'}>
+                  <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                  </svg>
+                </span>
+                <span
+                  className={`text-[14px] font-semibold whitespace-nowrap transition-opacity duration-150 ${
+                    expanded ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                  } ${f ? 'text-[#090b0f]' : 'text-[#d1d5db]'}`}
+                >
+                  Inbox{unreadInbox > 0 ? ` (${unreadInbox})` : ''}
+                </span>
+              </>
+            )}
+          </Focusable>
+        </div>
+      </aside>
+    </div>
   );
 }
 
 function Shell() {
+  const prefs = usePlaybackPrefs();
+  const inbox = useInbox();
   const [tab, setTab] = React.useState<TabId>('home');
-  const [visited, setVisited] = React.useState<TabId[]>(['home']);
+  const [mountedTabs, setMountedTabs] = React.useState<Partial<Record<TabId, number>>>({
+    home: Date.now(),
+  });
   const [stack, setStack] = React.useState<Route[]>([]);
   const [refreshToken, setRefreshToken] = React.useState(0);
+  const [screensaverOn, setScreensaverOn] = React.useState(false);
+  const [inboxOpen, setInboxOpen] = React.useState(false);
+
   const tabRef = React.useRef(tab);
   const stackRef = React.useRef(stack);
   tabRef.current = tab;
@@ -71,76 +240,200 @@ function Shell() {
 
   const goTab = React.useCallback((t: TabId) => {
     setTab(t);
-    setVisited((v) => (v.includes(t) ? v : [...v, t]));
+    setMountedTabs((prev) => {
+      const next: Partial<Record<TabId, number>> = { ...prev, [t]: Date.now() };
+      const entries = Object.entries(next) as [TabId, number][];
+      if (entries.length > MAX_MOUNTED_TABS) {
+        entries.sort((a, b) => b[1] - a[1]);
+        const kept: Partial<Record<TabId, number>> = {};
+        for (const [k, ts] of entries.slice(0, MAX_MOUNTED_TABS)) {
+          kept[k] = ts;
+        }
+        return kept;
+      }
+      return next;
+    });
   }, []);
 
-  const nav = React.useMemo(() => ({
-    open: (r: Route) => setStack((st) => [...st, r]),
-    replace: (r: Route) => setStack((st) => [...st.slice(0, -1), r]),
-    back: () => { setStack((st) => st.slice(0, -1)); setRefreshToken((n) => n + 1); },
-    refreshToken,
-  }), [refreshToken]);
-
   React.useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (runBackInterceptors()) return true;
-      if (stackRef.current.length) {
-        setStack((st) => st.slice(0, -1));
-        setRefreshToken((n) => n + 1);
-        return true;
-      }
-      if (tabRef.current !== 'home') { setTab('home'); return true; }
-      return false; // on Home: let Back leave the app
-    });
-    return () => sub.remove();
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setMountedTabs((prev) => {
+        let changed = false;
+        const next: Partial<Record<TabId, number>> = {};
+        for (const [k, ts] of Object.entries(prev) as [TabId, number][]) {
+          if (k === tabRef.current || now - ts < TAB_EVICT_MS) {
+            next[k] = ts;
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 15_000);
+    return () => clearInterval(timer);
   }, []);
 
   const top = stack[stack.length - 1];
-  const live = (id: TabId) => tab === id && !top;
+  const isWatching = top?.name === 'watch';
+
+  React.useEffect(() => {
+    if (prefs.screensaverMinutes === 0 || isWatching || screensaverOn) return;
+    let timer = setTimeout(() => setScreensaverOn(true), prefs.screensaverMinutes * 60_000);
+    const reset = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setScreensaverOn(true), prefs.screensaverMinutes * 60_000);
+    };
+    window.addEventListener('keydown', reset, { passive: true });
+    window.addEventListener('mousemove', reset, { passive: true });
+    window.addEventListener('mousedown', reset, { passive: true });
+    window.addEventListener('wheel', reset, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('keydown', reset);
+      window.removeEventListener('mousemove', reset);
+      window.removeEventListener('mousedown', reset);
+      window.removeEventListener('wheel', reset);
+    };
+  }, [prefs.screensaverMinutes, isWatching, screensaverOn]);
+
+  const nav = React.useMemo(
+    () => ({
+      open: (r: Route) => setStack((st) => [...st, r]),
+      replace: (r: Route) => setStack((st) => [...st.slice(0, -1), r]),
+      back: () => {
+        setStack((st) => st.slice(0, -1));
+        setRefreshToken((n) => n + 1);
+      },
+      refreshToken,
+    }),
+    [refreshToken],
+  );
+
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (screensaverOn) {
+        e.preventDefault();
+        setScreensaverOn(false);
+        return;
+      }
+      if (runBackInterceptors()) {
+        e.preventDefault();
+        return;
+      }
+      if (stackRef.current.length) {
+        e.preventDefault();
+        setStack((st) => st.slice(0, -1));
+        setRefreshToken((n) => n + 1);
+        return;
+      }
+      if (tabRef.current !== 'home') {
+        e.preventDefault();
+        goTab('home');
+        return;
+      }
+      (window as unknown as { LauraTVNative?: { exitApp?: () => void } }).LauraTVNative?.exitApp?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [goTab, screensaverOn]);
+
+  const live = (id: TabId) => tab === id && !top && !inboxOpen;
+  const isMounted = (id: TabId) => mountedTabs[id] !== undefined;
 
   return (
     <NavContext.Provider value={nav}>
-      <View style={s.root}>
-        <View style={[s.layer, !!top && s.hidden]}>
-          <Rail tab={tab} onTab={goTab} />
-          <View style={s.content}>
-            {visited.includes('home') ? <View style={[s.fill, tab !== 'home' && s.hidden]}><RowsScreen scope="home" rows={HOME_ROWS} active={live('home')} /></View> : null}
-            {visited.includes('movies') ? <View style={[s.fill, tab !== 'movies' && s.hidden]}><RowsScreen scope="movies" rows={MOVIE_ROWS} active={live('movies')} /></View> : null}
-            {visited.includes('shows') ? <View style={[s.fill, tab !== 'shows' && s.hidden]}><RowsScreen scope="shows" rows={SHOW_ROWS} active={live('shows')} /></View> : null}
-            {visited.includes('anime') ? <View style={[s.fill, tab !== 'anime' && s.hidden]}><RowsScreen scope="anime" rows={ANIME_ROWS} active={live('anime')} /></View> : null}
-            {visited.includes('search') ? <View style={[s.fill, tab !== 'search' && s.hidden]}><SearchScreen active={live('search')} /></View> : null}
-            {visited.includes('list') ? <View style={[s.fill, tab !== 'list' && s.hidden]}><RowsScreen scope="list" rows={LIBRARY_ROWS} active={live('list')} /></View> : null}
-            {visited.includes('settings') ? <View style={[s.fill, tab !== 'settings' && s.hidden]}><SettingsScreen active={live('settings')} /></View> : null}
-          </View>
-        </View>
+      <div className="relative h-screen w-screen bg-[var(--lt-bg-base)] overflow-hidden">
+        <div className={`absolute inset-0 flex flex-row ${top ? 'hidden' : ''}`}>
+          <Rail
+            tab={tab}
+            onTab={goTab}
+            unreadInbox={inbox.unreadCount}
+            onOpenInbox={() => setInboxOpen(true)}
+          />
+          <main className="flex-1 h-full overflow-hidden relative">
+            {isMounted('home') ? (
+              <div className={`h-full w-full ${tab !== 'home' ? 'hidden' : ''}`}>
+                <RowsScreen scope="home" rows={HOME_ROWS} active={live('home')} />
+              </div>
+            ) : null}
+            {isMounted('browse') ? (
+              <div className={`h-full w-full ${tab !== 'browse' ? 'hidden' : ''}`}>
+                <BrowseScreen active={live('browse')} />
+              </div>
+            ) : null}
+            {isMounted('movies') ? (
+              <div className={`h-full w-full ${tab !== 'movies' ? 'hidden' : ''}`}>
+                <RowsScreen scope="movies" rows={MOVIE_ROWS} active={live('movies')} />
+              </div>
+            ) : null}
+            {isMounted('shows') ? (
+              <div className={`h-full w-full ${tab !== 'shows' ? 'hidden' : ''}`}>
+                <RowsScreen scope="shows" rows={SHOW_ROWS} active={live('shows')} />
+              </div>
+            ) : null}
+            {isMounted('anime') ? (
+              <div className={`h-full w-full ${tab !== 'anime' ? 'hidden' : ''}`}>
+                <AnimeScreen active={live('anime')} />
+              </div>
+            ) : null}
+            {isMounted('search') ? (
+              <div className={`h-full w-full ${tab !== 'search' ? 'hidden' : ''}`}>
+                <SearchScreen active={live('search')} />
+              </div>
+            ) : null}
+            {isMounted('list') ? (
+              <div className={`h-full w-full ${tab !== 'list' ? 'hidden' : ''}`}>
+                <RowsScreen scope="list" rows={LIBRARY_ROWS} active={live('list')} />
+              </div>
+            ) : null}
+            {isMounted('settings') ? (
+              <div className={`h-full w-full ${tab !== 'settings' ? 'hidden' : ''}`}>
+                <SettingsScreen
+                  active={live('settings')}
+                  onPreviewScreensaver={() => setScreensaverOn(true)}
+                  onOpenInbox={() => setInboxOpen(true)}
+                />
+              </div>
+            ) : null}
+          </main>
+        </div>
 
         {top ? (
-          <View style={StyleSheet.absoluteFill}>
-            <TVFocusGuideView style={s.fill} trapFocusUp trapFocusDown trapFocusLeft trapFocusRight>
-              {top.name === 'title' ? (
-                <TitleScreen key={`t:${top.kind}:${top.id}`} kind={top.kind} id={top.id} />
-              ) : (
-                <WatchScreen key={`w:${top.kind}:${top.id}:${top.season}:${top.episode}`} route={top} />
-              )}
-            </TVFocusGuideView>
-          </View>
+          <div className="absolute inset-0 z-40">
+            {top.name === 'title' ? (
+              <TitleScreen key={`t:${top.kind}:${top.id}`} kind={top.kind} id={top.id} />
+            ) : (
+              <WatchScreen
+                key={`w:${top.kind}:${top.id}:${top.season}:${top.episode}`}
+                route={top}
+              />
+            )}
+          </div>
         ) : null}
-      </View>
+
+        <InboxModal open={inboxOpen} onClose={() => setInboxOpen(false)} />
+        <AmbientScreensaver active={screensaverOn} onDismiss={() => setScreensaverOn(false)} />
+      </div>
     </NavContext.Provider>
   );
 }
 
 export default function App() {
   React.useEffect(() => {
+    void loadThemePreset();
     void refreshRemoteConfig();
-    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void refreshRemoteConfig(); });
-    return () => sub.remove();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshRemoteConfig();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
       <TvCursorProvider>
-        <StatusBar hidden />
         <Gates>
           <Shell />
         </Gates>
@@ -148,23 +441,3 @@ export default function App() {
     </QueryClientProvider>
   );
 }
-
-const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg.base },
-  layer: { ...StyleSheet.absoluteFill, flexDirection: 'row' },
-  hidden: { display: 'none' },
-  fill: { flex: 1 },
-  content: { flex: 1 },
-  rail: { width: SIZE.rail, backgroundColor: 'rgba(20,23,28,0.98)', paddingTop: u(30), paddingHorizontal: u(12), borderRightWidth: 1, borderRightColor: 'rgba(255,255,255,0.06)' },
-  brand: { paddingHorizontal: u(12), marginBottom: u(22) },
-  brandText: { color: C.text.primary, fontSize: u(26), fontWeight: '800' },
-  railItem: { height: u(46), borderRadius: u(12), borderWidth: 0, marginBottom: u(4), justifyContent: 'center' },
-  railItemFocused: { backgroundColor: C.accent.muted },
-  railInner: { flexDirection: 'row', alignItems: 'center', height: u(46) },
-  railBar: { width: u(4), height: u(22), borderRadius: u(2), marginHorizontal: u(8), backgroundColor: 'transparent' },
-  railBarOn: { backgroundColor: C.accent.primary },
-  railHint: { color: C.text.faint, fontSize: u(11), paddingHorizontal: u(8), paddingBottom: u(18) },
-  railText: { color: C.text.secondary, fontSize: FONT.h2, fontWeight: '600' },
-  railTextOn: { color: C.text.primary },
-  railTextFocused: { color: C.accent.light },
-});

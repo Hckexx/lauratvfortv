@@ -2,10 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 import {
   fetchMovieDetails, fetchTVDetails, fetchTVSeason,
   fetchSimilarMovies, fetchSimilarTVShows, fetchMovieCredits, fetchTVCredits,
+  fetchMovieVideos, fetchTVVideos, getTrailerKey,
   fetchTrendingMovies, fetchPopularMovies, fetchTopRatedMovies, fetchNowPlayingMovies, fetchUpcomingMovies,
   fetchTrendingTVShows, fetchPopularTVShows, fetchTopRatedTVShows, fetchAiringTodayTV,
+  fetchMoviesByGenre, fetchTVShowsByGenre,
 } from '../services/media-api';
-import { fetchAnimeHome, fetchAnimeDetails, fetchAnimeEpisodes, type AnimeHome } from '../services/jikan';
+import {
+  fetchAnimeHome, fetchAnimeDetails, fetchAnimeEpisodes,
+  fetchAnimeSchedule, fetchSeasonAnime,
+  type AnimeDay, type AnimeHome, type AnimeSeason,
+} from '../services/jikan';
 import { getContinueWatching } from '../features/progress/storage';
 import { getWatchlist } from '../services/storage/watchlist';
 import { dedupe, fromAnime, fromMedia, fromRecord, type TvItem } from './types';
@@ -34,22 +40,60 @@ export const useAnime = (id: number, enabled = true) =>
 export const useAnimeEpisodes = (id: number, enabled = true) =>
   useQuery({ queryKey: ['anime', 'episodes', id], queryFn: () => fetchAnimeEpisodes(id), enabled: enabled && !!id, staleTime: THIRTY_MIN });
 
-/** One shared request for all five anime rows, so opening the Anime tab costs one call, not five. */
+export const useTrailer = (kind: 'movie' | 'tv' | 'mal', id: number) =>
+  useQuery({
+    queryKey: ['trailer', kind, id],
+    enabled: kind !== 'mal' && !!id,
+    staleTime: THIRTY_MIN,
+    queryFn: async (): Promise<string | null> => {
+      const vids = kind === 'movie' ? await fetchMovieVideos(id) : await fetchTVVideos(id);
+      return getTrailerKey(vids);
+    },
+  });
+
+export const useAnimeScheduleDay = (day: AnimeDay, enabled = true) =>
+  useQuery({
+    queryKey: ['anime', 'schedule', day],
+    enabled,
+    staleTime: THIRTY_MIN,
+    queryFn: async (): Promise<TvItem[]> => dedupe((await fetchAnimeSchedule(day)).map(fromAnime)),
+  });
+
+export const useAnimeSeasonList = (year: number, season: AnimeSeason, enabled = true) =>
+  useQuery({
+    queryKey: ['anime', 'season', year, season],
+    enabled,
+    staleTime: THIRTY_MIN,
+    queryFn: async (): Promise<TvItem[]> =>
+      dedupe((await fetchSeasonAnime(year, season)).map(fromAnime)),
+  });
+
 const animeHome = () => fetchAnimeHome();
 export const ANIME_HOME_KEY = ['anime', 'home'];
 
 const media = (list: MediaItem[], kind: 'movie' | 'tv') => dedupe(list.map((m) => fromMedia(m, kind)));
 const animeList = (key: keyof AnimeHome) => async () => dedupe((await animeHome())[key].map(fromAnime));
 
+const mixGenre = (movieGenreId: number, tvGenreId: number) => async (): Promise<TvItem[]> => {
+  const [m, t] = await Promise.all([
+    fetchMoviesByGenre(movieGenreId).catch(() => []),
+    fetchTVShowsByGenre(tvGenreId).catch(() => []),
+  ]);
+  const out: (TvItem | null)[] = [];
+  const max = Math.max(m.length, t.length);
+  for (let i = 0; i < max; i++) {
+    if (m[i]) out.push(fromMedia(m[i], 'movie'));
+    if (t[i]) out.push(fromMedia(t[i], 'tv'));
+  }
+  return dedupe(out).slice(0, 20);
+};
+
 export type RowDef = {
   id: string;
   title: string;
   load: () => Promise<TvItem[]>;
-  /** Saved-on-device rows are re-read every time the screen is shown. */
   volatile?: boolean;
-  /** Text shown when the row is empty (rows without it simply disappear). */
   emptyText?: string;
-  /** Press and hold OK on a card in this row to remove it. */
   removable?: 'continue' | 'list';
 };
 
@@ -66,7 +110,7 @@ export const listRow: RowDef = {
   title: 'My list',
   volatile: true,
   removable: 'list',
-  emptyText: 'Nothing here yet. Open a title and choose “Add to my list”.',
+  emptyText: 'Nothing here yet. Open any movie, series, or anime and choose “Add to My List”.',
   load: async () =>
     (await getWatchlist()).map((w): TvItem => ({
       key: `${w.mediaType}:${w.id}`,
@@ -80,28 +124,34 @@ export const listRow: RowDef = {
     })),
 };
 
+// Home combines core trending rows + mobile curated mood categories
 export const HOME_ROWS: RowDef[] = [
   continueRow,
   { id: 'trend-movies', title: 'Trending movies', load: async () => media(await fetchTrendingMovies(), 'movie') },
   { id: 'trend-tv', title: 'Trending series', load: async () => media(await fetchTrendingTVShows(), 'tv') },
   { id: 'airing-anime', title: 'Anime airing now', load: animeList('airing') },
+  { id: 'mood-comedy', title: 'Need a good laugh?', load: mixGenre(35, 35) },
+  { id: 'mood-scifi', title: 'Sci-Fi & beyond', load: mixGenre(878, 10765) },
+  { id: 'mood-thrills', title: 'Late-night thrills', load: mixGenre(27, 9648) },
   { id: 'pop-movies', title: 'Popular movies', load: async () => media(await fetchPopularMovies(), 'movie') },
   { id: 'pop-tv', title: 'Popular series', load: async () => media(await fetchPopularTVShows(), 'tv') },
 ];
 
 export const MOVIE_ROWS: RowDef[] = [
   { id: 'm-trend', title: 'Trending', load: async () => media(await fetchTrendingMovies(), 'movie') },
+  { id: 'm-now', title: 'Fresh releases', load: async () => media(await fetchNowPlayingMovies(), 'movie') },
   { id: 'm-pop', title: 'Popular', load: async () => media(await fetchPopularMovies(), 'movie') },
   { id: 'm-top', title: 'Top rated', load: async () => media(await fetchTopRatedMovies(), 'movie') },
-  { id: 'm-now', title: 'In cinemas', load: async () => media(await fetchNowPlayingMovies(), 'movie') },
+  { id: 'm-action', title: 'Big screen energy', load: async () => media(await fetchMoviesByGenre(28), 'movie') },
   { id: 'm-soon', title: 'Coming soon', load: async () => media(await fetchUpcomingMovies(), 'movie') },
 ];
 
 export const SHOW_ROWS: RowDef[] = [
   { id: 't-trend', title: 'Trending', load: async () => media(await fetchTrendingTVShows(), 'tv') },
+  { id: 't-air', title: 'Airing today', load: async () => media(await fetchAiringTodayTV(), 'tv') },
   { id: 't-pop', title: 'Popular', load: async () => media(await fetchPopularTVShows(), 'tv') },
   { id: 't-top', title: 'Top rated', load: async () => media(await fetchTopRatedTVShows(), 'tv') },
-  { id: 't-air', title: 'Airing today', load: async () => media(await fetchAiringTodayTV(), 'tv') },
+  { id: 't-drama', title: 'Drama done right', load: async () => media(await fetchTVShowsByGenre(18), 'tv') },
 ];
 
 export const ANIME_ROWS: RowDef[] = [
@@ -114,7 +164,6 @@ export const ANIME_ROWS: RowDef[] = [
 
 export const LIBRARY_ROWS: RowDef[] = [continueRow, listRow];
 
-/** "More like this": similar titles from TMDB, or popular anime for anime pages. */
 export const useMoreLike = (kind: 'movie' | 'tv' | 'mal', id: number) =>
   useQuery({
     queryKey: ['more-like', kind, id],

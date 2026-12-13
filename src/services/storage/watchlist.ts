@@ -3,7 +3,6 @@ import type { WatchlistItem } from '../../types/watchlist';
 
 const WATCHLIST_KEY = '@laura_tv_watchlist';
 
-// Get all watchlist items
 export async function getWatchlist(): Promise<WatchlistItem[]> {
   try {
     const data = await AsyncStorage.getItem(WATCHLIST_KEY);
@@ -14,7 +13,6 @@ export async function getWatchlist(): Promise<WatchlistItem[]> {
   }
 }
 
-// Add item to watchlist
 export async function addToWatchlist(item: WatchlistItem): Promise<WatchlistItem[]> {
   try {
     const current = await getWatchlist();
@@ -32,8 +30,10 @@ export async function addToWatchlist(item: WatchlistItem): Promise<WatchlistItem
   }
 }
 
-// Remove item from watchlist
-export async function removeFromWatchlist(id: number, mediaType: 'movie' | 'tv'): Promise<WatchlistItem[]> {
+export async function removeFromWatchlist(
+  id: number,
+  mediaType: 'movie' | 'tv' | 'mal',
+): Promise<WatchlistItem[]> {
   try {
     const current = await getWatchlist();
     const updated = current.filter((i) => !(i.id === id && i.mediaType === mediaType));
@@ -45,14 +45,17 @@ export async function removeFromWatchlist(id: number, mediaType: 'movie' | 'tv')
   }
 }
 
-// Check if item is in watchlist
-export async function isInWatchlist(id: number, mediaType: 'movie' | 'tv'): Promise<boolean> {
+export async function isInWatchlist(
+  id: number,
+  mediaType: 'movie' | 'tv' | 'mal',
+): Promise<boolean> {
   const current = await getWatchlist();
   return current.some((i) => i.id === id && i.mediaType === mediaType);
 }
 
-// Toggle item in watchlist
-export async function toggleWatchlist(item: WatchlistItem): Promise<{ added: boolean; list: WatchlistItem[] }> {
+export async function toggleWatchlist(
+  item: WatchlistItem,
+): Promise<{ added: boolean; list: WatchlistItem[] }> {
   const isAdded = await isInWatchlist(item.id, item.mediaType);
 
   if (isAdded) {

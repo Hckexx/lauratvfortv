@@ -1,8 +1,13 @@
-import * as Application from 'expo-application';
 import { supabaseHeaders } from '../utils/supabase-headers';
 
-const URL_BASE = process.env.EXPO_PUBLIC_RELEASES_SUPABASE_URL?.trim();
-const KEY = process.env.EXPO_PUBLIC_RELEASES_SUPABASE_ANON_KEY?.trim();
+const URL_BASE = (
+  import.meta.env.VITE_RELEASES_SUPABASE_URL ||
+  import.meta.env.EXPO_PUBLIC_RELEASES_SUPABASE_URL
+)?.trim();
+const KEY = (
+  import.meta.env.VITE_RELEASES_SUPABASE_ANON_KEY ||
+  import.meta.env.EXPO_PUBLIC_RELEASES_SUPABASE_ANON_KEY
+)?.trim();
 
 export type TvRelease = {
   versionCode: number;
@@ -13,13 +18,13 @@ export type TvRelease = {
 };
 
 export const installedVersion = () => ({
-  code: Number(Application.nativeBuildVersion) || 0,
-  name: Application.nativeApplicationVersion ?? '1.0.0',
+  code: 5,
+  name: '1.3.0',
 });
 
 /**
- * Looks for the newest row with platform "tv" in your releases table. The phone app only ever reads "android"
- * rows, so TV and phone releases never mix. No row (or no Supabase set up) simply means "no update info".
+ * Looks for the newest row with platform "tv" in the releases table.
+ * No row (or no Supabase configured) simply means "no update info".
  */
 export async function fetchLatestTvRelease(): Promise<TvRelease | null> {
   if (!URL_BASE || !KEY) return null;

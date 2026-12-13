@@ -1,18 +1,23 @@
 import React from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, TVFocusGuideView, View } from 'react-native';
-import { Image } from 'expo-image';
 import { Button, Chip, FadeBottom, Meta, Poster, Scrim, Spinner } from './components';
 import { Focusable } from './focus';
-import { useNav } from './nav';
-import { C, FONT, SIZE, u } from './ui';
+import { useBackHandler, useNav } from './nav';
 import { tmdbBackdrop, type Kind } from './types';
-import { useAnime, useAnimeEpisodes, useCast, useMoreLike, useMovie, useSeason, useShow } from './data';
+import {
+  useAnime,
+  useAnimeEpisodes,
+  useCast,
+  useMoreLike,
+  useMovie,
+  useSeason,
+  useShow,
+  useTrailer,
+} from './data';
 import { getContinueWatching } from '../features/progress/storage';
 import type { ContinueWatchingRecord } from '../features/progress/types';
 import { isInWatchlist, toggleWatchlist } from '../services/storage/watchlist';
 import { getPosterUrl, getStillUrl } from '../services/media-api/helpers';
 
-const EP_W = SIZE.still + u(14);
 const RANGE = 50;
 
 export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
@@ -21,6 +26,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
   const show = useShow(id, kind === 'tv');
   const anime = useAnime(id, kind === 'mal');
   const animeEps = useAnimeEpisodes(id, kind === 'mal');
+  const trailer = useTrailer(kind, id);
   const more = useMoreLike(kind, id);
   const cast = useCast(kind, id);
 
@@ -28,22 +34,36 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
   const [inList, setInList] = React.useState(false);
   const [season, setSeason] = React.useState<number | undefined>(undefined);
   const [range, setRange] = React.useState(0);
+  const [trailerOpen, setTrailerOpen] = React.useState(false);
+
+  useBackHandler(() => {
+    if (!trailerOpen) return false;
+    setTrailerOpen(false);
+    return true;
+  });
 
   React.useEffect(() => {
     let alive = true;
     void getContinueWatching().then((all) => {
       if (alive) setRecord(all.find((r) => r.mediaId === id && r.mediaType === kind) ?? null);
     });
-    if (kind !== 'mal') void isInWatchlist(id, kind).then((v) => { if (alive) setInList(v); });
-    return () => { alive = false; };
+    void isInWatchlist(id, kind).then((v) => {
+      if (alive) setInList(v);
+    });
+    return () => {
+      alive = false;
+    };
   }, [id, kind]);
 
-  // Pick the season to show once we know the show and the viewer's history.
   React.useEffect(() => {
     if (kind !== 'tv' || season !== undefined || !show.data || record === undefined) return;
     const nums = show.data.seasons.map((x) => x.season_number).filter((n) => n >= 1);
     const fallback = nums.length ? Math.min(...nums) : show.data.seasons[0]?.season_number ?? 1;
-    setSeason(record?.season !== undefined && show.data.seasons.some((x) => x.season_number === record.season) ? record.season : fallback);
+    setSeason(
+      record?.season !== undefined && show.data.seasons.some((x) => x.season_number === record.season)
+        ? record.season
+        : fallback,
+    );
   }, [kind, season, show.data, record]);
 
   const seasonData = useSeason(id, season, kind === 'tv');
@@ -52,25 +72,47 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
     if (kind === 'movie' && movie.data) {
       const m = movie.data;
       return {
-        title: m.title, overview: m.overview, poster: getPosterUrl(m.poster_path), backdrop: tmdbBackdrop(m.backdrop_path),
-        year: m.release_date?.slice(0, 4), rating: m.vote_average > 0 ? m.vote_average : undefined,
-        extra: [m.runtime ? `${m.runtime} min` : '', ...(m.genres ?? []).slice(0, 3).map((g) => g.name)].filter(Boolean).join('  ·  '),
+        title: m.title,
+        overview: m.overview,
+        poster: getPosterUrl(m.poster_path),
+        rawPosterPath: m.poster_path ?? null,
+        backdrop: tmdbBackdrop(m.backdrop_path),
+        year: m.release_date?.slice(0, 4),
+        rating: m.vote_average > 0 ? m.vote_average : undefined,
+        extra: [m.runtime ? `${m.runtime} min` : '', ...(m.genres ?? []).slice(0, 3).map((g) => g.name)]
+          .filter(Boolean)
+          .join('  ·  '),
       };
     }
     if (kind === 'tv' && show.data) {
       const m = show.data;
       return {
-        title: m.name, overview: m.overview, poster: getPosterUrl(m.poster_path), backdrop: tmdbBackdrop(m.backdrop_path),
-        year: m.first_air_date?.slice(0, 4), rating: m.vote_average > 0 ? m.vote_average : undefined,
-        extra: [`${m.number_of_seasons} season${m.number_of_seasons === 1 ? '' : 's'}`, ...(m.genres ?? []).slice(0, 3).map((g) => g.name)].join('  ·  '),
+        title: m.name,
+        overview: m.overview,
+        poster: getPosterUrl(m.poster_path),
+        rawPosterPath: m.poster_path ?? null,
+        backdrop: tmdbBackdrop(m.backdrop_path),
+        year: m.first_air_date?.slice(0, 4),
+        rating: m.vote_average > 0 ? m.vote_average : undefined,
+        extra: [
+          `${m.number_of_seasons} season${m.number_of_seasons === 1 ? '' : 's'}`,
+          ...(m.genres ?? []).slice(0, 3).map((g) => g.name),
+        ].join('  ·  '),
       };
     }
     if (kind === 'mal' && anime.data) {
       const m = anime.data;
       return {
-        title: m.title, overview: m.synopsis, poster: m.posterUrl, backdrop: m.bannerUrl,
-        year: m.year ? String(m.year) : undefined, rating: m.score && m.score > 0 ? m.score : undefined,
-        extra: [m.episodes ? `${m.episodes} episodes` : m.status ?? '', ...(m.genres ?? []).slice(0, 3)].filter(Boolean).join('  ·  '),
+        title: m.title,
+        overview: m.synopsis,
+        poster: m.posterUrl,
+        rawPosterPath: m.posterUrl ?? null,
+        backdrop: m.bannerUrl,
+        year: m.year ? String(m.year) : undefined,
+        rating: m.score && m.score > 0 ? m.score : undefined,
+        extra: [m.episodes ? `${m.episodes} episodes` : m.status ?? '', ...(m.genres ?? []).slice(0, 3)]
+          .filter(Boolean)
+          .join('  ·  '),
       };
     }
     return null;
@@ -78,40 +120,62 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
 
   const loadError = (kind === 'movie' ? movie : kind === 'tv' ? show : anime).isError;
 
-  const play = React.useCallback((s?: number, e?: number, name?: string) => {
-    if (!info) return;
-    nav.open({ name: 'watch', kind, id, title: info.title, poster: info.poster, season: s, episode: e, episodeName: name });
-  }, [info, kind, id, nav]);
+  const play = React.useCallback(
+    (s?: number, e?: number, name?: string) => {
+      if (!info) return;
+      nav.open({
+        name: 'watch',
+        kind,
+        id,
+        title: info.title,
+        poster: info.poster,
+        season: s,
+        episode: e,
+        episodeName: name,
+      });
+    },
+    [info, kind, id, nav],
+  );
 
   const toggleList = async () => {
-    if (!info || kind === 'mal') return;
+    if (!info) return;
     const res = await toggleWatchlist({
-      id, mediaType: kind, title: info.title, posterPath: kind === 'movie' ? movie.data?.poster_path ?? null : show.data?.poster_path ?? null,
-      rating: info.rating, year: info.year, addedAt: new Date().toISOString(),
+      id,
+      mediaType: kind,
+      title: info.title,
+      posterPath: info.rawPosterPath,
+      rating: info.rating,
+      year: info.year,
+      addedAt: new Date().toISOString(),
     });
     setInList(res.added);
   };
 
   if (loadError) {
     return (
-      <View style={s.screen}>
-        <Spinner text="Couldn’t load this title. Press Back, then try again." />
-      </View>
+      <div className="h-full w-full bg-[var(--lt-bg-base)] flex flex-col items-center justify-center gap-4">
+        <span className="text-[#9ca3af] text-[17px]">Couldn’t load this title.</span>
+        <Button primary preferred label="← Back" onPress={() => nav.back()} />
+      </div>
     );
   }
   if (!info || record === undefined) {
-    return <View style={s.screen}><Spinner /></View>;
+    return (
+      <div className="h-full w-full bg-[var(--lt-bg-base)] flex">
+        <Spinner />
+      </div>
+    );
   }
 
-  // ---- what the primary button does
   const resumeLabel =
     record && kind === 'tv' && record.season !== undefined && record.episode !== undefined
-      ? `Resume  S${record.season} E${record.episode}`
+      ? `▶  Resume  S${record.season} E${record.episode}`
       : record && kind === 'mal' && record.episode !== undefined
-      ? `Resume  episode ${record.episode}`
+      ? `▶  Resume  Episode ${record.episode}`
       : record
-      ? 'Resume'
+      ? '▶  Resume'
       : null;
+
   const firstSeason = season ?? 1;
   const onPrimary = () => {
     if (record) return play(record.season, record.episode, record.episodeName);
@@ -119,9 +183,10 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
     if (kind === 'tv') return play(firstSeason, 1);
     return play(0, 1);
   };
-  const primaryLabel = resumeLabel ?? (kind === 'movie' ? 'Play' : kind === 'tv' ? `Play  S${firstSeason} E1` : 'Play  episode 1');
+  const primaryLabel =
+    resumeLabel ??
+    (kind === 'movie' ? '▶  Watch Now' : kind === 'tv' ? `▶  Play  S${firstSeason} E1` : '▶  Play  Episode 1');
 
-  // ---- episode lists
   const seasons = (show.data?.seasons ?? []).filter((x) => x.episode_count > 0 || x.season_number >= 1);
   const episodes = seasonData.data?.episodes ?? [];
 
@@ -132,229 +197,288 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
   const rangeCount = Math.ceil(animeCount / RANGE);
   const rangeStart = range * RANGE + 1;
   const rangeEnd = Math.min(animeCount, rangeStart + RANGE - 1);
-  const animeNums = animeCount > 0 ? Array.from({ length: rangeEnd - rangeStart + 1 }, (_, i) => rangeStart + i) : [];
+  const animeNums =
+    animeCount > 0 ? Array.from({ length: rangeEnd - rangeStart + 1 }, (_, i) => rangeStart + i) : [];
+
+  const trailerKey = trailer.data ?? null;
 
   return (
-    <View style={s.screen}>
+    <div className="relative h-full w-full bg-[var(--lt-bg-base)] overflow-hidden">
       {info.backdrop ?? info.poster ? (
-        <Image source={{ uri: (info.backdrop ?? info.poster)! }} style={[s.bg, !info.backdrop && s.bgPoster]} contentFit="cover" />
+        <img
+          src={(info.backdrop ?? info.poster)!}
+          alt={info.title}
+          referrerPolicy="no-referrer"
+          className={`pointer-events-none absolute top-0 left-0 right-0 w-full h-[460px] object-cover object-top ${
+            !info.backdrop ? 'left-[52%] w-[48%] opacity-50' : ''
+          }`}
+        />
       ) : null}
-      <View pointerEvents="none" style={s.bgFade}><FadeBottom height={u(170)} /></View>
+      <div className="pointer-events-none absolute top-0 left-0 right-0 h-[460px]">
+        <FadeBottom height={200} />
+      </div>
       <Scrim />
-      <TVFocusGuideView autoFocus style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-          <View style={s.top}>
-            <Text style={s.title} numberOfLines={2}>{info.title}</Text>
-            <Meta item={{ kind, year: info.year, rating: info.rating }} />
-            {info.extra ? <Text style={s.extra}>{info.extra}</Text> : null}
-            {info.overview ? <Text style={s.overview} numberOfLines={4}>{info.overview}</Text> : null}
-            <View style={s.buttons}>
-              <Button primary preferred label={primaryLabel} onPress={onPrimary} />
-              {kind !== 'mal' ? (
-                <Button label={inList ? '✓ In my list' : '+ Add to my list'} onPress={() => void toggleList()} />
-              ) : null}
-            </View>
-          </View>
 
-          {kind === 'tv' ? (
-            <View style={s.section}>
-              <FlatList
-                horizontal
-                data={seasons}
-                keyExtractor={(x) => String(x.season_number)}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={s.chipRow}
-                renderItem={({ item }) => (
+      <div className="relative z-10 h-full w-full overflow-y-auto no-scrollbar px-12 pt-8 pb-16">
+        <div className="mb-6">
+          <Button small rowId="title-back" label="← Back" onPress={() => nav.back()} />
+        </div>
+
+        <div className="max-w-[660px]">
+          <Meta item={{ kind, year: info.year, rating: info.rating }} />
+          <h1 className="font-display text-[clamp(2.1rem,3.6vw,3.3rem)] leading-[1.08] font-bold text-white mt-2 mb-2 text-balance line-clamp-2">
+            {info.title}
+          </h1>
+          {info.extra ? <div className="text-[#9ca3af] text-[14px]">{info.extra}</div> : null}
+          {info.overview ? (
+            <p className="text-[#d1d5db] text-[15px] leading-[1.6] mt-4 line-clamp-4">{info.overview}</p>
+          ) : null}
+          <div className="flex flex-wrap items-center mt-6">
+            <Button primary preferred rowId="title-actions" label={primaryLabel} onPress={onPrimary} />
+            <Button
+              rowId="title-actions"
+              label={inList ? '✓  In My List' : '+  My List'}
+              onPress={() => void toggleList()}
+            />
+            {trailerKey ? (
+              <Button
+                rowId="title-actions"
+                label="Trailer"
+                onPress={() => setTrailerOpen(true)}
+              />
+            ) : null}
+          </div>
+        </div>
+
+        {kind === 'tv' ? (
+          <div className="mt-9">
+            <div className="flex overflow-x-auto no-scrollbar py-2">
+              {seasons.map((item) => (
+                <Chip
+                  key={item.season_number}
+                  rowId="title-seasons"
+                  label={item.season_number === 0 ? 'Specials' : `Season ${item.season_number}`}
+                  selected={item.season_number === season}
+                  onPress={() => setSeason(item.season_number)}
+                />
+              ))}
+            </div>
+            {seasonData.isLoading ? (
+              <div className="text-[#9ca3af] text-[15px] mt-3">Loading episodes…</div>
+            ) : (
+              <div className="flex overflow-x-auto no-scrollbar py-3.5 gap-4">
+                {episodes.map((item) => {
+                  const still = getStillUrl(item.still_path);
+                  const current = record?.season === season && record?.episode === item.episode_number;
+                  return (
+                    <Focusable
+                      key={item.id}
+                      rowId="title-episodes"
+                      zone="row"
+                      onPress={() => play(season, item.episode_number, item.name)}
+                      grow={1.04}
+                      className="w-[236px] shrink-0 bg-transparent border-0 p-0"
+                    >
+                      {(f) => (
+                        <>
+                          <div
+                            className={`relative w-[236px] h-[133px] rounded-[10px] overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
+                              f ? 'ring-[2.5px] ring-white shadow-xl' : 'ring-1 ring-white/8'
+                            }`}
+                          >
+                            {still ? (
+                              <img
+                                src={still}
+                                alt={item.name}
+                                loading="lazy"
+                                decoding="async"
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-[#6b7280] text-sm">
+                                Episode {item.episode_number}
+                              </div>
+                            )}
+                            <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/85 to-transparent" />
+                            <div className="absolute left-2.5 bottom-2 text-[12px] font-bold text-[var(--lt-accent)] tabular-nums">
+                              {current ? 'Resume' : `E${item.episode_number}`}
+                              {item.runtime ? (
+                                <span className="text-white/70 font-normal"> · {item.runtime}m</span>
+                              ) : null}
+                            </div>
+                          </div>
+                          <div
+                            className={`text-[14px] font-medium mt-2 truncate ${
+                              f ? 'text-white' : 'text-[#d1d5db]'
+                            }`}
+                          >
+                            {item.name}
+                          </div>
+                        </>
+                      )}
+                    </Focusable>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        {kind === 'mal' && animeCount > 0 ? (
+          <div className="mt-9">
+            {rangeCount > 1 ? (
+              <div className="flex overflow-x-auto no-scrollbar py-2">
+                {Array.from({ length: rangeCount }, (_, i) => (
                   <Chip
-                    label={item.season_number === 0 ? 'Specials' : `Season ${item.season_number}`}
-                    selected={item.season_number === season}
-                    onPress={() => setSeason(item.season_number)}
-                    onFocus={() => { if (item.season_number !== season) setSeason(item.season_number); }}
+                    key={i}
+                    rowId="title-anime-ranges"
+                    label={`${i * RANGE + 1}–${Math.min(animeCount, (i + 1) * RANGE)}`}
+                    selected={i === range}
+                    onPress={() => setRange(i)}
                   />
-                )}
-              />
-              {seasonData.isLoading ? (
-                <Text style={s.hint}>Loading episodes…</Text>
-              ) : (
-                <FlatList
-                  horizontal
-                  data={episodes}
-                  keyExtractor={(e) => String(e.id)}
-                  showsHorizontalScrollIndicator={false}
-                  initialNumToRender={6}
-                  windowSize={5}
-                  getItemLayout={(_, index) => ({ length: EP_W, offset: EP_W * index, index })}
-                  contentContainerStyle={s.epRow}
-                  renderItem={({ item }) => {
-                    const still = getStillUrl(item.still_path);
-                    const current = record?.season === season && record?.episode === item.episode_number;
-                    return (
-                      <Focusable
-                        onPress={() => play(season, item.episode_number, item.name)}
-                        grow={1.05}
-                        style={s.epCard}
+                ))}
+              </div>
+            ) : null}
+            <div className="flex overflow-x-auto no-scrollbar py-3.5 gap-3">
+              {animeNums.map((n) => (
+                <Focusable
+                  key={n}
+                  rowId="title-anime-eps"
+                  zone="row"
+                  onPress={() => play(0, n, animeNames.get(n))}
+                  grow={1.04}
+                  className="relative w-[166px] h-[92px] shrink-0 rounded-[10px] bg-[var(--lt-bg-surface)] p-3 ring-1 ring-white/10 flex flex-col justify-start"
+                  focusedClassName="!ring-2 !ring-white !bg-white/15"
+                >
+                  {(f) => (
+                    <>
+                      <span
+                        className={`font-display text-[22px] font-bold leading-tight tabular-nums ${
+                          f ? 'text-[var(--lt-accent)]' : 'text-white'
+                        }`}
                       >
-                        {(f) => (
-                          <>
-                            <View style={[s.epImg, f && s.epImgFocused]}>
-                              {still ? <Image source={{ uri: still }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={String(item.id)} /> : null}
-                              <View style={s.epBadge}><Text style={s.epBadgeText}>{current ? 'RESUME' : `E${item.episode_number}`}</Text></View>
-                            </View>
-                            <Text style={s.epTitle} numberOfLines={1}>{item.name}</Text>
-                            {item.runtime ? <Text style={s.epSub}>{item.runtime} min</Text> : null}
-                          </>
-                        )}
-                      </Focusable>
-                    );
-                  }}
-                />
-              )}
-            </View>
-          ) : null}
-
-          {kind === 'mal' && animeCount > 0 ? (
-            <View style={s.section}>
-              {rangeCount > 1 ? (
-                <FlatList
-                  horizontal
-                  data={Array.from({ length: rangeCount }, (_, i) => i)}
-                  keyExtractor={(i) => String(i)}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={s.chipRow}
-                  renderItem={({ item: i }) => (
-                    <Chip
-                      label={`${i * RANGE + 1}–${Math.min(animeCount, (i + 1) * RANGE)}`}
-                      selected={i === range}
-                      onPress={() => setRange(i)}
-                      onFocus={() => { if (i !== range) setRange(i); }}
-                    />
+                        {n}
+                      </span>
+                      <span className="text-[#9ca3af] text-[12px] mt-1 line-clamp-2">
+                        {animeNames.get(n) ?? `Episode ${n}`}
+                      </span>
+                      {record?.episode === n ? (
+                        <span className="absolute right-2.5 top-2.5 text-[var(--lt-accent)] text-[11px] font-semibold">
+                          Resume
+                        </span>
+                      ) : null}
+                    </>
                   )}
+                </Focusable>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {(more.data?.length ?? 0) > 0 ? (
+          <div className="mt-9">
+            <h3 className="font-display text-[19px] font-semibold text-white mb-2">
+              {kind === 'mal' ? 'Popular anime' : 'More like this'}
+            </h3>
+            <div className="flex overflow-x-auto no-scrollbar py-3">
+              {more.data!.map((item) => (
+                <Poster
+                  key={item.key}
+                  item={item}
+                  scope="title-more"
+                  fid={item.key}
+                  rowId="title-more"
+                  onPress={(it) => nav.open({ name: 'title', kind: it.kind, id: it.id })}
                 />
-              ) : null}
-              <FlatList
-                horizontal
-                data={animeNums}
-                keyExtractor={(n) => String(n)}
-                showsHorizontalScrollIndicator={false}
-                initialNumToRender={10}
-                windowSize={5}
-                contentContainerStyle={s.epRow}
-                renderItem={({ item: n }) => (
-                  <Focusable onPress={() => play(0, n, animeNames.get(n))} grow={1.05} style={s.numCard} focusedStyle={s.numCardFocused}>
-                    {(f) => (
-                      <>
-                        <Text style={[s.numText, f && s.numTextFocused]}>{n}</Text>
-                        <Text style={s.numName} numberOfLines={2}>{animeNames.get(n) ?? `Episode ${n}`}</Text>
-                        {record?.episode === n ? <Text style={s.numResume}>RESUME</Text> : null}
-                      </>
-                    )}
-                  </Focusable>
-                )}
-              />
-            </View>
-          ) : null}
+              ))}
+            </div>
+          </div>
+        ) : null}
 
-          {(more.data?.length ?? 0) > 0 ? (
-            <View style={s.section}>
-              <View style={s.secHead}><View style={s.secBar} /><Text style={s.secTitle}>{kind === 'mal' ? 'Popular anime' : 'More like this'}</Text></View>
-              <FlatList
-                horizontal
-                data={more.data}
-                keyExtractor={(x) => x.key}
-                showsHorizontalScrollIndicator={false}
-                initialNumToRender={20}
-                windowSize={21}
-                contentContainerStyle={s.moreRow}
-                renderItem={({ item }) => (
-                  <Poster
-                    item={item}
-                    scope="title-more"
-                    fid={item.key}
-                    onPress={(it) => nav.open({ name: 'title', kind: it.kind, id: it.id })}
-                  />
-                )}
-              />
-            </View>
-          ) : null}
+        {(cast.data?.length ?? 0) > 0 ? (
+          <div className="mt-8">
+            <h3 className="font-display text-[19px] font-semibold text-white mb-2">Cast</h3>
+            <div className="flex overflow-x-auto no-scrollbar py-3 gap-4">
+              {cast.data!.map((item) => (
+                <Focusable
+                  key={item.id}
+                  rowId="title-cast"
+                  zone="row"
+                  grow={1.06}
+                  className="w-[104px] shrink-0 flex flex-col items-center bg-transparent border-0 p-0"
+                >
+                  {(f) => (
+                    <>
+                      <div
+                        className={`w-[86px] h-[86px] rounded-full overflow-hidden bg-[var(--lt-bg-surface)] flex items-center justify-center transition-all duration-150 ${
+                          f ? 'ring-[2.5px] ring-white' : 'ring-1 ring-white/10'
+                        }`}
+                      >
+                        {item.photo ? (
+                          <img
+                            src={item.photo}
+                            alt={item.name}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-[#9ca3af] text-[26px] font-bold">
+                            {item.name.slice(0, 1)}
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className={`text-[12px] font-medium mt-2 text-center truncate w-full ${
+                          f ? 'text-white' : 'text-[#d1d5db]'
+                        }`}
+                      >
+                        {item.name}
+                      </span>
+                      <span className="text-[#6b7280] text-[11px] text-center truncate w-full">
+                        {item.role}
+                      </span>
+                    </>
+                  )}
+                </Focusable>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
 
-          {(cast.data?.length ?? 0) > 0 ? (
-            <View style={s.section}>
-              <View style={s.secHead}><View style={s.secBar} /><Text style={s.secTitle}>Cast</Text></View>
-              <FlatList
-                horizontal
-                data={cast.data}
-                keyExtractor={(c) => String(c.id)}
-                showsHorizontalScrollIndicator={false}
-                initialNumToRender={16}
-                windowSize={17}
-                contentContainerStyle={s.moreRow}
-                renderItem={({ item }) => (
-                  <Focusable grow={1.08} style={s.castCard} focusedStyle={s.castCard}>
-                    {(f) => (
-                      <>
-                        <View style={[s.castPhoto, f && s.castPhotoFocused]}>
-                          {item.photo ? <Image source={{ uri: item.photo }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <Text style={s.castInitial}>{item.name.slice(0, 1)}</Text>}
-                        </View>
-                        <Text style={s.castName} numberOfLines={1}>{item.name}</Text>
-                        <Text style={s.castRole} numberOfLines={1}>{item.role}</Text>
-                      </>
-                    )}
-                  </Focusable>
-                )}
-              />
-            </View>
-          ) : null}
-        </ScrollView>
-      </TVFocusGuideView>
-    </View>
+      {/* Fullscreen Trailer Modal */}
+      {trailerOpen && trailerKey ? (
+        <div
+          data-focus-trap="true"
+          className="fixed inset-0 z-[95] bg-black/92 flex flex-col items-center justify-center p-10"
+        >
+          <div className="w-full max-w-[1040px] flex items-center justify-between mb-3">
+            <div className="font-display text-white text-[20px] font-semibold truncate">
+              {info.title} · Trailer
+            </div>
+            <Button
+              small
+              primary
+              preferred
+              rowId="trailer-close"
+              label="Close"
+              onPress={() => setTrailerOpen(false)}
+            />
+          </div>
+          <div className="w-full max-w-[1040px] aspect-video rounded-xl overflow-hidden bg-black ring-1 ring-white/15 shadow-2xl">
+            <iframe
+              src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&rel=0`}
+              title={`${info.title} trailer`}
+              className="w-full h-full border-0"
+              allow="autoplay; fullscreen; encrypted-media"
+              allowFullScreen
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
-
-const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg.base },
-  bg: { position: 'absolute', top: 0, left: 0, right: 0, height: u(420) },
-  bgFade: { position: 'absolute', top: 0, left: 0, right: 0, height: u(420) },
-  secHead: { flexDirection: 'row', alignItems: 'center' },
-  secBar: { width: u(4), height: u(18), borderRadius: u(2), backgroundColor: C.accent.primary, marginRight: u(10) },
-  secTitle: { color: C.text.primary, fontSize: FONT.h2, fontWeight: '700' },
-  moreRow: { paddingVertical: u(14), paddingRight: SIZE.pad },
-  castCard: { width: u(104), marginRight: u(14), alignItems: 'center', borderWidth: 0, backgroundColor: 'transparent' },
-  castPhoto: {
-    width: u(88), height: u(88), borderRadius: u(44), overflow: 'hidden', backgroundColor: C.bg.raised,
-    alignItems: 'center', justifyContent: 'center', borderWidth: u(3), borderColor: 'transparent',
-  },
-  castPhotoFocused: { borderColor: C.accent.primary },
-  castInitial: { color: C.text.secondary, fontSize: u(28), fontWeight: '700' },
-  castName: { color: C.text.primary, fontSize: u(12), fontWeight: '600', marginTop: u(8), textAlign: 'center' },
-  castRole: { color: C.text.faint, fontSize: u(11), textAlign: 'center' },
-  bgPoster: { left: '55%', opacity: 0.5 },
-  content: { paddingHorizontal: SIZE.pad, paddingTop: u(44), paddingBottom: u(60) },
-  top: { width: '58%' },
-  title: { color: C.text.primary, fontSize: u(38), fontWeight: '800', marginBottom: u(8) },
-  extra: { color: C.text.secondary, fontSize: FONT.small, marginTop: u(6) },
-  overview: { color: C.text.secondary, fontSize: FONT.body, lineHeight: u(23), marginTop: u(14) },
-  buttons: { flexDirection: 'row', marginTop: u(22) },
-  section: { marginTop: u(28) },
-  chipRow: { paddingVertical: u(10) },
-  hint: { color: C.text.faint, fontSize: FONT.body, marginTop: u(14) },
-  epRow: { paddingVertical: u(14) },
-  epCard: { width: SIZE.still, marginRight: u(14) },
-  epImg: {
-    width: SIZE.still, height: SIZE.stillH, borderRadius: u(8), overflow: 'hidden',
-    backgroundColor: C.bg.raised, borderWidth: u(3), borderColor: 'transparent',
-  },
-  epImgFocused: { borderColor: C.accent.primary },
-  epBadge: { position: 'absolute', left: u(6), bottom: u(6), backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: u(4), paddingHorizontal: u(6), paddingVertical: u(2) },
-  epBadgeText: { color: C.accent.primary, fontSize: u(12), fontWeight: '700' },
-  epTitle: { color: C.text.primary, fontSize: FONT.small, marginTop: u(6) },
-  epSub: { color: C.text.faint, fontSize: u(12) },
-  numCard: {
-    width: u(150), height: u(84), marginRight: u(10), borderRadius: u(8), backgroundColor: C.bg.raised,
-    padding: u(10), borderWidth: u(2), borderColor: 'transparent',
-  },
-  numCardFocused: { borderColor: C.accent.primary, backgroundColor: C.accent.muted },
-  numText: { color: C.text.primary, fontSize: u(22), fontWeight: '800' },
-  numTextFocused: { color: C.accent.light },
-  numName: { color: C.text.secondary, fontSize: u(12), marginTop: u(2) },
-  numResume: { position: 'absolute', right: u(8), top: u(8), color: C.accent.primary, fontSize: u(11), fontWeight: '700' },
-});

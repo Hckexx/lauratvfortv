@@ -4,11 +4,15 @@ import type {
 } from './types';
 import { supabaseHeaders } from '../../utils/supabase-headers';
 
-const SUPABASE_URL =
-  process.env.EXPO_PUBLIC_RELEASES_SUPABASE_URL?.trim();
+const SUPABASE_URL = (
+  import.meta.env.VITE_RELEASES_SUPABASE_URL ||
+  import.meta.env.EXPO_PUBLIC_RELEASES_SUPABASE_URL
+)?.trim();
 
-const SUPABASE_ANON_KEY =
-  process.env.EXPO_PUBLIC_RELEASES_SUPABASE_ANON_KEY?.trim();
+const SUPABASE_ANON_KEY = (
+  import.meta.env.VITE_RELEASES_SUPABASE_ANON_KEY ||
+  import.meta.env.EXPO_PUBLIC_RELEASES_SUPABASE_ANON_KEY
+)?.trim();
 
 type SupabaseAnnouncementRow = {
   id: unknown;

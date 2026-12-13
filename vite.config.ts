@@ -1,0 +1,26 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import path from 'path';
+
+export default defineConfig({
+  base: './',
+  plugins: [react(), tailwindcss()],
+  envPrefix: ['VITE_', 'EXPO_PUBLIC_'],
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, 'src'),
+      '@react-native-async-storage/async-storage': path.resolve(__dirname, 'src/utils/storage.ts'),
+    },
+  },
+  server: {
+    host: '0.0.0.0',
+    port: 3000,
+    allowedHosts: true,
+    hmr: false,
+  },
+  preview: {
+    host: '0.0.0.0',
+    port: 3000,
+  },
+});

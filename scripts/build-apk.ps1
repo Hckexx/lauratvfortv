@@ -1,157 +1,671 @@
-﻿<#
-  Builds the LauraTV for TV (Fire TV / Android TV) APK from a SHORT folder so Windows' 260-character path limit cannot break the
-  native (CMake/ninja) step. Run from the project folder:
+<#
+  Builds a lightweight, signed Android TV / Fire TV APK for LauraTV from a short Windows workspace (C:\ltv).
 
+  Usage (from the project root in PowerShell):
     powershell -ExecutionPolicy Bypass -File .\scripts\build-apk.ps1            # signed release APK (default)
     powershell -ExecutionPolicy Bypass -File .\scripts\build-apk.ps1 -Mode debug
-    powershell -ExecutionPolicy Bypass -File .\scripts\build-apk.ps1 -Clean     # rebuild android\ from scratch
+    powershell -ExecutionPolicy Bypass -File .\scripts\build-apk.ps1 -Clean     # wipe C:\ltv and rebuild fresh
 
-  The APK contains the 32-bit and 64-bit ARM libraries only (every Fire TV / Android TV uses ARM), which keeps it small.
+  Signing:
+    Reads your existing release keystore properties from ~\.gradle\gradle.properties:
+      LAURATV_STORE_FILE, LAURATV_STORE_PASSWORD, LAURATV_KEY_ALIAS, LAURATV_KEY_PASSWORD
+    If those are not present, falls back cleanly to debug signing.
 
-  Release builds bundle the JavaScript inside the APK, so they open without Metro.
-  Debug builds do NOT: they sit on the splash screen until Metro (npx expo start) is running.
-  That is why a debug APK installed on its own "gets stuck on the splash screen".
-
-  The finished APK is copied to .\dist-apk\
+  Output:
+    .\dist-apk\LauraTV-TV-<version>-vc<versionCode>-<mode>.apk
 #>
+
 param(
   [ValidateSet('release', 'debug')] [string] $Mode = 'release',
   [string] $Work = 'C:\ltv',
-  [string] $Abis = 'armeabi-v7a,arm64-v8a',
+  [int] $VersionCode = 5,
   [switch] $Clean
 )
+
 $ErrorActionPreference = 'Stop'
-
 $root = Split-Path -Parent $PSScriptRoot
-$app = Get-Content (Join-Path $root 'app.json') -Raw | ConvertFrom-Json
-$version = $app.expo.version
-$code = $app.expo.android.versionCode
-$env:EXPO_TV = '1'
-Write-Host "LauraTV TV $version (versionCode $code), $Mode build" -ForegroundColor Cyan
+$pkg = Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json
+$version = $pkg.version
+$gradleVersion = '8.9'
 
-# --- SDK -------------------------------------------------------------------------------------
-$sdk = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Join-Path $env:LOCALAPPDATA 'Android\Sdk')) |
-  Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if (-not $sdk) { throw 'Android SDK not found. Run scripts\setup-android-sdk.ps1 first.' }
+function Write-Utf8NoBom([string] $Path, [string] $Content) {
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText($Path, $Content, $utf8NoBom)
+}
+
+Write-Host "=== LauraTV for TV $version (versionCode $VersionCode) - $Mode APK ===" -ForegroundColor Cyan
+
+# --- 1. Detect Android SDK --------------------------------------------------------------------
+$sdk = @(
+  $env:ANDROID_HOME,
+  $env:ANDROID_SDK_ROOT,
+  (Join-Path $env:LOCALAPPDATA 'Android\Sdk')
+) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+
+if (-not $sdk) {
+  throw 'Android SDK not found. Install Android Studio SDK and run .\scripts\setup-android-sdk.ps1 first.'
+}
 $env:ANDROID_HOME = $sdk
+Write-Host "Android SDK: $sdk" -ForegroundColor DarkGray
 
-# --- Java ------------------------------------------------------------------------------------
-# Android builds need JDK 17 or 21. A newer JDK (24+, which recent Android Studio versions bundle) makes the
-# native (CMake) step fail with "A restricted method in java.lang.System has been called".
-# Look for a suitable JDK in the usual install locations and use the first one that is 17-23.
+# --- 2. Detect JDK 17-23 ----------------------------------------------------------------------
 function Get-JdkMajor([string] $jdkPath) {
   if (-not $jdkPath) { return $null }
   if (-not (Test-Path -LiteralPath (Join-Path $jdkPath 'bin\java.exe'))) { return $null }
-  # Read the JDK's own "release" file instead of running java (java may print extra lines, e.g. JAVA_TOOL_OPTIONS).
   $rel = Join-Path $jdkPath 'release'
-  if (Test-Path -LiteralPath $rel) {
-    $txt = Get-Content -LiteralPath $rel -Raw
-    if ($txt -match 'JAVA_VERSION="(\d+)(\.(\d+))?') {
-      $major = [int]$Matches[1]
-      if ($major -eq 1) { $major = [int]$Matches[3] }
-      return $major
-    }
+  if (Test-Path $rel) {
+    $line = Get-Content $rel | Where-Object { $_ -like 'JAVA_VERSION=*' } | Select-Object -First 1
+    if ($line -match '"(\d+)') { return [int]$Matches[1] }
   }
-  # Fallback: the folder name, e.g. jdk-21.0.12.101-hotspot
-  if ((Split-Path $jdkPath -Leaf) -match '(\d+)') { return [int]$Matches[1] }
   return $null
 }
-$roots = @('C:\Program Files\Eclipse Adoptium', 'C:\Program Files\Microsoft', 'C:\Program Files\Java', 'C:\Program Files\Zulu',
-           'C:\Program Files\Amazon Corretto', 'C:\Program Files\BellSoft', (Join-Path $env:LOCALAPPDATA 'Programs\Eclipse Adoptium'))
-$candidates = @()
-foreach ($r in $roots) { if (Test-Path $r) { $candidates += Get-ChildItem $r -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName } } }
-$candidates += @('C:\Program Files\Android\Android Studio\jbr', (Join-Path $env:LOCALAPPDATA 'Programs\Android Studio\jbr'))
-if ($env:JAVA_HOME) { $candidates += $env:JAVA_HOME }
-$jdk = $null
-foreach ($c in $candidates) {
-  $m = Get-JdkMajor $c
-  if ($m -ge 17 -and $m -le 23) { $jdk = $c; break }
-}
-if (-not $jdk) {
-  Write-Host 'No JDK 17-23 found (your Java is too new or missing).' -ForegroundColor Red
-  Write-Host 'Install JDK 21:  winget install EclipseAdoptium.Temurin.21.JDK   (then open a NEW PowerShell and run this again)'
-  exit 1
-}
-$env:JAVA_HOME = $jdk
-$env:Path = "$jdk\bin;$env:Path"
-Write-Host "Using JDK $jdk" -ForegroundColor Green
-Write-Host "JAVA_HOME: $env:JAVA_HOME"
 
-# --- Copy project to the short folder --------------------------------------------------------
-# node_modules and android are excluded from both copying and deleting, so they are reused between
-# builds and the second build is much faster than the first.
-Write-Host "Copying project to $Work ..."
-New-Item -ItemType Directory -Force -Path $Work | Out-Null
-# Exclude by full path: a bare "android" name would also skip modules\tv-input\android (the native tap module).
-$skip = @('node_modules', 'android', '.git', '.expo', 'dist-apk', 'dist') | ForEach-Object { (Join-Path $root $_), (Join-Path $Work $_) }
-robocopy $root $Work /MIR /XD $skip /XF *.apk *.aab /NFL /NDL /NJH /NJS /NP | Out-Null
-if ($LASTEXITCODE -ge 8) { throw "robocopy failed (exit code $LASTEXITCODE)" }
-$global:LASTEXITCODE = 0
+$jdkSearch = @(
+  $env:JAVA_HOME,
+  'C:\Program Files\Android\Android Studio\jbr',
+  (Join-Path $env:LOCALAPPDATA 'Programs\Android Studio\jbr')
+) + (
+  @(
+    'C:\Program Files\Eclipse Adoptium\jdk-*',
+    'C:\Program Files\Java\jdk-*',
+    'C:\Program Files\Microsoft\jdk-*'
+  ) | ForEach-Object { Get-Item $_ -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName }
+)
+
+$chosenJdk = $null
+foreach ($cand in ($jdkSearch | Where-Object { $_ } | Select-Object -Unique)) {
+  $maj = Get-JdkMajor $cand
+  if ($maj -ge 17 -and $maj -le 23) {
+    $chosenJdk = $cand
+    break
+  }
+}
+if (-not $chosenJdk) {
+  throw 'No compatible JDK (17-23) found. Install Android Studio or Adoptium JDK 21 and set JAVA_HOME.'
+}
+$env:JAVA_HOME = $chosenJdk
+$env:Path = "$(Join-Path $chosenJdk 'bin');$env:Path"
+Write-Host "JDK: $chosenJdk" -ForegroundColor DarkGray
+
+# --- 3. Build Vite Web Bundle -----------------------------------------------------------------
+Push-Location $root
+try {
+  if (-not (Test-Path (Join-Path $root 'node_modules'))) {
+    Write-Host 'Installing npm dependencies...' -ForegroundColor Cyan
+    npm install
+    if ($LASTEXITCODE -ne 0) { throw 'npm install failed.' }
+  }
+
+  Write-Host 'Running TypeScript check...' -ForegroundColor Cyan
+  npm run lint
+  if ($LASTEXITCODE -ne 0) { throw 'TypeScript check failed.' }
+
+  Write-Host 'Building optimized production web bundle (dist/)...' -ForegroundColor Cyan
+  npm run build
+  if ($LASTEXITCODE -ne 0) { throw 'npm run build failed.' }
+} finally {
+  Pop-Location
+}
+
+$distDir = Join-Path $root 'dist'
+if (-not (Test-Path (Join-Path $distDir 'index.html'))) {
+  throw "Expected dist\index.html was not produced."
+}
+
+# --- 4. Prepare Short Android Gradle Workspace (C:\ltv) ---------------------------------------
+if ($Clean -and (Test-Path $Work)) {
+  Write-Host "Cleaning workspace $Work..." -ForegroundColor Yellow
+  Remove-Item -Recurse -Force $Work
+}
+
+$appDir = Join-Path $Work 'app'
+$srcMain = Join-Path $appDir 'src\main'
+$javaDir = Join-Path $srcMain 'java\in\lauratv\tv'
+$assetsWww = Join-Path $srcMain 'assets\www'
+$resDir = Join-Path $srcMain 'res'
+$resValues = Join-Path $resDir 'values'
+$resAnyDpi = Join-Path $resDir 'mipmap-anydpi-v26'
+$resDrawXhdpi = Join-Path $resDir 'drawable-xhdpi'
+$resDrawXxxhdpi = Join-Path $resDir 'drawable-xxxhdpi'
+
+$densities = @(
+  @{ Name = 'mdpi';    Legacy = 48;  Adaptive = 108 },
+  @{ Name = 'hdpi';    Legacy = 72;  Adaptive = 162 },
+  @{ Name = 'xhdpi';   Legacy = 96;  Adaptive = 216 },
+  @{ Name = 'xxhdpi';  Legacy = 144; Adaptive = 324 },
+  @{ Name = 'xxxhdpi'; Legacy = 192; Adaptive = 432 }
+)
+
+$dirsToCreate = @($Work, $appDir, $javaDir, $assetsWww, $resValues, $resAnyDpi, $resDrawXhdpi, $resDrawXxxhdpi)
+foreach ($d in $densities) {
+  $dirsToCreate += (Join-Path $resDir ("mipmap-" + $d.Name))
+}
+foreach ($dir in $dirsToCreate) {
+  if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+}
+
+# Copy Vite dist/ -> Android assets/www/
+Write-Host 'Bundling dist/ into Android TV assets...' -ForegroundColor Cyan
+Remove-Item -Recurse -Force $assetsWww
+New-Item -ItemType Directory -Force -Path $assetsWww | Out-Null
+Copy-Item -Recurse -Force (Join-Path $distDir '*') $assetsWww
+
+# --- 5. Generate Proper Mobile-Dimension Adaptive Icons & Leanback TV Banner ------------------
+Write-Host 'Generating standard Android mobile icons (mdpi-xxxhdpi + adaptive) and TV banners...' -ForegroundColor Cyan
+Add-Type -AssemblyName System.Drawing
+
+function Save-ResizedPng([string] $SrcPath, [string] $DestPath, [int] $Width, [int] $Height) {
+  $srcImg = [System.Drawing.Image]::FromFile($SrcPath)
+  try {
+    $bmp = New-Object System.Drawing.Bitmap($Width, $Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    try {
+      $g = [System.Drawing.Graphics]::FromImage($bmp)
+      try {
+        $g.Clear([System.Drawing.Color]::Transparent)
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+        $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+        $g.DrawImage($srcImg, 0, 0, $Width, $Height)
+      } finally { $g.Dispose() }
+      $bmp.Save($DestPath, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally { $bmp.Dispose() }
+  } finally { $srcImg.Dispose() }
+}
+
+function Save-LegacyLauncherIcon([string] $AdaptiveSrc, [string] $DestPath, [int] $Size, [bool] $Round) {
+  # Composites the 1024x1024 mobile adaptive foreground onto #0D0F12 with safe mobile padding
+  # (cropping the centered 74% region so the logo matches Android's 72dp/108dp adaptive scale
+  # and never appears zoomed-in or clipped on TV or mobile launchers).
+  $srcImg = [System.Drawing.Image]::FromFile($AdaptiveSrc)
+  try {
+    $bmp = New-Object System.Drawing.Bitmap($Size, $Size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    try {
+      $g = [System.Drawing.Graphics]::FromImage($bmp)
+      try {
+        $g.Clear([System.Drawing.Color]::Transparent)
+        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+        $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+
+        $clipPath = $null
+        if ($Round) {
+          $clipPath = New-Object System.Drawing.Drawing2D.GraphicsPath
+          $clipPath.AddEllipse(0, 0, $Size, $Size)
+          $g.SetClip($clipPath)
+        }
+
+        $bgColor = [System.Drawing.Color]::FromArgb(255, 13, 15, 18) # #0D0F12 (same as mobile app)
+        $bgBrush = New-Object System.Drawing.SolidBrush($bgColor)
+        try {
+          $g.FillRectangle($bgBrush, 0, 0, $Size, $Size)
+        } finally { $bgBrush.Dispose() }
+
+        $cropSize = [int]([math]::Round([math]::Min($srcImg.Width, $srcImg.Height) * 0.74))
+        $cropX = [int]([math]::Round(($srcImg.Width - $cropSize) / 2))
+        $cropY = [int]([math]::Round(($srcImg.Height - $cropSize) / 2))
+        $srcRect = New-Object System.Drawing.Rectangle($cropX, $cropY, $cropSize, $cropSize)
+        $dstRect = New-Object System.Drawing.Rectangle(0, 0, $Size, $Size)
+        $g.DrawImage($srcImg, $dstRect, $srcRect, [System.Drawing.GraphicsUnit]::Pixel)
+
+        if ($clipPath) { $clipPath.Dispose() }
+      } finally { $g.Dispose() }
+      $bmp.Save($DestPath, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally { $bmp.Dispose() }
+  } finally { $srcImg.Dispose() }
+}
+
+$adaptiveSrc = Join-Path $root 'assets\adaptive-icon.png'
+$iconSrc = Join-Path $root 'assets\icon.png'
+$bannerSrc = Join-Path $root 'assets\tv-banner.png'
+
+$hasIcon = $false
+if (Test-Path $adaptiveSrc) {
+  $hasIcon = $true
+  foreach ($d in $densities) {
+    $mipDir = Join-Path $resDir ("mipmap-" + $d.Name)
+    # 108dp adaptive icon foreground (exact mobile standard: 108/162/216/324/432 px)
+    Save-ResizedPng $adaptiveSrc (Join-Path $mipDir 'ic_launcher_foreground.png') $d.Adaptive $d.Adaptive
+    # 48dp legacy square & round icons (exact mobile standard: 48/72/96/144/192 px)
+    Save-LegacyLauncherIcon $adaptiveSrc (Join-Path $mipDir 'ic_launcher.png') $d.Legacy $false
+    Save-LegacyLauncherIcon $adaptiveSrc (Join-Path $mipDir 'ic_launcher_round.png') $d.Legacy $true
+  }
+
+  $adaptiveXml = @'
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>
+'@
+  Write-Utf8NoBom (Join-Path $resAnyDpi 'ic_launcher.xml') $adaptiveXml
+  Write-Utf8NoBom (Join-Path $resAnyDpi 'ic_launcher_round.xml') $adaptiveXml
+} elseif (Test-Path $iconSrc) {
+  $hasIcon = $true
+  foreach ($d in $densities) {
+    $mipDir = Join-Path $resDir ("mipmap-" + $d.Name)
+    Save-ResizedPng $iconSrc (Join-Path $mipDir 'ic_launcher.png') $d.Legacy $d.Legacy
+    Save-ResizedPng $iconSrc (Join-Path $mipDir 'ic_launcher_round.png') $d.Legacy $d.Legacy
+  }
+}
+
+$hasBanner = $false
+if (Test-Path $bannerSrc) {
+  $hasBanner = $true
+  # Official Android TV Leanback banner dimensions: 320x180 (xhdpi) and 640x360 (xxxhdpi)
+  Save-ResizedPng $bannerSrc (Join-Path $resDrawXhdpi 'tv_banner.png') 320 180
+  Save-ResizedPng $bannerSrc (Join-Path $resDrawXxxhdpi 'tv_banner.png') 640 360
+}
+
+# --- 6. Write Gradle & Android Resources ------------------------------------------------------
+$escapedSdk = $sdk.Replace('\', '\\')
+Write-Utf8NoBom (Join-Path $Work 'local.properties') "sdk.dir=$escapedSdk`n"
+
+Write-Utf8NoBom (Join-Path $Work 'gradle.properties') @'
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+android.nonTransitiveRClass=true
+'@
+
+Write-Utf8NoBom (Join-Path $Work 'settings.gradle.kts') @'
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "LauraTV-TV"
+include(":app")
+'@
+
+Write-Utf8NoBom (Join-Path $Work 'build.gradle.kts') @'
+plugins {
+    id("com.android.application") version "8.7.3" apply false
+    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+}
+'@
+
+Write-Utf8NoBom (Join-Path $appDir 'build.gradle.kts') @"
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "in.lauratv.tv"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "in.lauratv.tv"
+        minSdk = 24
+        targetSdk = 35
+        versionCode = $VersionCode
+        versionName = "$version"
+    }
+
+    signingConfigs {
+        create("release") {
+            val store = project.findProperty("LAURATV_STORE_FILE")?.toString()
+            if (!store.isNullOrBlank()) {
+                storeFile = file(store)
+                storePassword = project.findProperty("LAURATV_STORE_PASSWORD")?.toString() ?: ""
+                keyAlias = project.findProperty("LAURATV_KEY_ALIAS")?.toString() ?: ""
+                keyPassword = project.findProperty("LAURATV_KEY_PASSWORD")?.toString() ?: ""
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            val hasReleaseKey = !project.findProperty("LAURATV_STORE_FILE")?.toString().isNullOrBlank()
+            signingConfig = if (hasReleaseKey) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+        }
+        debug {
+            isMinifyEnabled = false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.webkit:webkit:1.12.1")
+}
+"@
+
+Write-Utf8NoBom (Join-Path $resValues 'strings.xml') @'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LauraTV</string>
+</resources>
+'@
+
+Write-Utf8NoBom (Join-Path $resValues 'colors.xml') @'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#0D0F12</color>
+</resources>
+'@
+
+Write-Utf8NoBom (Join-Path $resValues 'styles.xml') @'
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.LauraTV" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">#090B0F</item>
+    </style>
+</resources>
+'@
+
+$iconAttr = if ($hasIcon) { 'android:icon="@mipmap/ic_launcher"' } else { '' }
+$roundIconAttr = if ($hasIcon) { 'android:roundIcon="@mipmap/ic_launcher_round"' } else { '' }
+$bannerAttr = if ($hasBanner) { 'android:banner="@drawable/tv_banner"' } else { '' }
+
+Write-Utf8NoBom (Join-Path $srcMain 'AndroidManifest.xml') @"
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <application
+        android:label="@string/app_name"
+        $iconAttr
+        $roundIconAttr
+        $bannerAttr
+        android:hardwareAccelerated="true"
+        android:usesCleartextTraffic="true"
+        android:theme="@style/Theme.LauraTV">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape"
+            android:launchMode="singleTask"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+"@
+
+# Single-quoted here-string so Kotlin backticks (`in`) and $template strings stay 100% verbatim
+Write-Utf8NoBom (Join-Path $javaDir 'MainActivity.kt') @'
+package `in`.lauratv.tv
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.graphics.Color
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.webkit.WebViewAssetLoader
+
+class MainActivity : Activity() {
+    private lateinit var rootContainer: FrameLayout
+    private lateinit var webView: WebView
+    private var customView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
+
+    private val adBlockedHosts = listOf(
+        "doubleclick.net", "googlesyndication.com", "popads.net", "popcash.net",
+        "exoclick.com", "juicyads.com", "trafficjunky.com", "propellerads.com",
+        "adsterra.com", "hilltopads.net", "onclickads.net", "monetag.com"
+    )
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemUi()
+
+        rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#090B0F"))
+        }
+
+        val assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#090B0F"))
+            isFocusable = true
+            isFocusableInTouchMode = true
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                mediaPlaybackRequiresUserGesture = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                setSupportMultipleWindows(false)
+                javaScriptCanOpenWindowsAutomatically = false
+                loadWithOverviewMode = true
+                useWideViewPort = true
+                cacheMode = WebSettings.LOAD_DEFAULT
+            }
+
+            addJavascriptInterface(object {
+                @JavascriptInterface
+                fun exitApp() {
+                    runOnUiThread { finish() }
+                }
+            }, "LauraTVNative")
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): WebResourceResponse? {
+                    val host = request.url.host?.lowercase() ?: ""
+                    if (adBlockedHosts.any { host == it || host.endsWith(".$it") }) {
+                        return WebResourceResponse("text/plain", "utf-8", null)
+                    }
+                    return assetLoader.shouldInterceptRequest(request.url)
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    val url = request.url
+                    // Keep app assets inside WebView; block external ad redirects on top frame
+                    if (url.host == "appassets.androidplatform.net") return false
+                    return true
+                }
+            }
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                    if (customView != null) {
+                        callback?.onCustomViewHidden()
+                        return
+                    }
+                    customView = view
+                    customViewCallback = callback
+                    rootContainer.addView(
+                        view,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                    webView.visibility = View.GONE
+                    hideSystemUi()
+                }
+
+                override fun onHideCustomView() {
+                    customView?.let { rootContainer.removeView(it) }
+                    customView = null
+                    customViewCallback?.onCustomViewHidden()
+                    customViewCallback = null
+                    webView.visibility = View.VISIBLE
+                    webView.requestFocus()
+                    hideSystemUi()
+                }
+            }
+        }
+
+        rootContainer.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        setContentView(rootContainer)
+        webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
+        webView.requestFocus()
+    }
+
+    private fun hideSystemUi() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        )
+    }
+
+    private fun dispatchWebKey(jsKey: String, keyCode: Int, type: String = "keydown") {
+        val js = "window.dispatchEvent(new KeyboardEvent('$type',{key:'$jsKey',keyCode:$keyCode,bubbles:true,cancelable:true}));"
+        webView.evaluateJavascript(js, null)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val type = when (event.action) {
+            KeyEvent.ACTION_DOWN -> "keydown"
+            KeyEvent.ACTION_UP -> "keyup"
+            else -> return super.dispatchKeyEvent(event)
+        }
+
+        val mapped: Pair<String, Int>? = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> "ArrowLeft" to 37
+            KeyEvent.KEYCODE_DPAD_UP -> "ArrowUp" to 38
+            KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight" to 39
+            KeyEvent.KEYCODE_DPAD_DOWN -> "ArrowDown" to 40
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> "Enter" to 13
+            KeyEvent.KEYCODE_BACK -> "Escape" to 27
+            KeyEvent.KEYCODE_MENU -> "ContextMenu" to 93
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "MediaPlayPause" to 179
+            KeyEvent.KEYCODE_MEDIA_REWIND -> "MediaRewind" to 227
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "MediaFastForward" to 228
+            KeyEvent.KEYCODE_MEDIA_NEXT -> "MediaTrackNext" to 176
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "MediaTrackPrevious" to 177
+            else -> null
+        }
+
+        if (mapped != null) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && customView != null && event.action == KeyEvent.ACTION_DOWN) {
+                webView.webChromeClient?.onHideCustomView()
+                return true
+            }
+            dispatchWebKey(mapped.first, mapped.second, type)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideSystemUi()
+        webView.onResume()
+    }
+
+    override fun onPause() {
+        webView.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        webView.destroy()
+        super.onDestroy()
+    }
+}
+'@
+
+# --- 7. Locate or Bootstrap Gradle 8.9 --------------------------------------------------------
+$gradleCmd = Get-Command gradle -ErrorAction SilentlyContinue
+$gradleBin = if ($gradleCmd) { $gradleCmd.Source } else { $null }
+if (-not $gradleBin) {
+  $gradleDistRoot = Join-Path $Work ".gradle-dist"
+  $gradleHome = Join-Path $gradleDistRoot "gradle-$gradleVersion"
+  $gradleBin = Join-Path $gradleHome 'bin\gradle.bat'
+  if (-not (Test-Path $gradleBin)) {
+    Write-Host "Downloading Gradle $gradleVersion (one-time)..." -ForegroundColor Cyan
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    New-Item -ItemType Directory -Force -Path $gradleDistRoot | Out-Null
+    $zipPath = Join-Path $gradleDistRoot "gradle-$gradleVersion-bin.zip"
+    Invoke-WebRequest -Uri "https://services.gradle.org/distributions/gradle-$gradleVersion-bin.zip" -OutFile $zipPath -UseBasicParsing
+    Expand-Archive -Path $zipPath -DestinationPath $gradleDistRoot -Force
+    Remove-Item -Force $zipPath
+  }
+}
+
+# --- 8. Build APK -----------------------------------------------------------------------------
+$task = if ($Mode -eq 'release') { 'assembleRelease' } else { 'assembleDebug' }
+Write-Host "Running Gradle $task..." -ForegroundColor Cyan
 
 Push-Location $Work
 try {
-  if (-not (Test-Path (Join-Path $Work '.env'))) {
-    Write-Host 'Warning: no .env in the project. The app will build without server URLs.' -ForegroundColor Yellow
-  }
-
-  Write-Host 'Installing packages ...'
-  npm install --legacy-peer-deps --no-audit --no-fund
-  if ($LASTEXITCODE -ne 0) { throw 'npm install failed' }
-
-  Write-Host 'Checking TypeScript before the Android build ...'
-  npm run lint
-  if ($LASTEXITCODE -ne 0) { Write-Host 'TypeScript reported problems (shown above). Continuing the build anyway; send them to me if the app misbehaves.' -ForegroundColor Yellow }
-
-  # --- Native project ------------------------------------------------------------------------
-  $needPrebuild = $Clean -or -not (Test-Path (Join-Path $Work 'android\gradlew.bat'))
-  if ($needPrebuild) {
-    Write-Host 'Generating the Android project (expo prebuild) ...'
-    if ($Clean -and (Test-Path (Join-Path $Work 'android'))) { Remove-Item -Recurse -Force (Join-Path $Work 'android') }
-    npx expo prebuild --platform android --no-install
-    if ($LASTEXITCODE -ne 0) { throw 'expo prebuild failed' }
-  } else {
-    # Keep version, icon and splash in sync with app.json without throwing the folder away.
-    npx expo prebuild --platform android --no-install
-    if ($LASTEXITCODE -ne 0) { throw 'expo prebuild failed' }
-  }
-
-  $sdkForGradle = $sdk -replace '\\', '/'
-  Set-Content -Path (Join-Path $Work 'android\local.properties') -Value "sdk.dir=$sdkForGradle" -Encoding ASCII
-
-  # --- Signing check -------------------------------------------------------------------------
-  if ($Mode -eq 'release') {
-    $gp = Join-Path $env:USERPROFILE '.gradle\gradle.properties'
-    if (-not ((Test-Path $gp) -and (Select-String -Path $gp -Pattern 'LAURATV_STORE_FILE' -Quiet))) {
-      Write-Host 'Your signing key is not set up (see SETUP-AND-RELEASE.md, steps 3-4).' -ForegroundColor Yellow
-      Write-Host 'This build will be signed with the DEBUG key: fine for testing, but it cannot update an app signed with your release key.' -ForegroundColor Yellow
-    }
-  }
-
-  # --- Build ---------------------------------------------------------------------------------
-  Push-Location (Join-Path $Work 'android')
-  try {
-    .\gradlew.bat --stop | Out-Null   # make sure no old daemon (started with another Java) is reused
-    if ($Mode -eq 'release') {
-      .\gradlew.bat assembleRelease "-PreactNativeArchitectures=$Abis"
-      $apk = Join-Path $Work 'android\app\build\outputs\apk\release\app-release.apk'
-    } else {
-      .\gradlew.bat assembleDebug "-PreactNativeArchitectures=$Abis"
-      $apk = Join-Path $Work 'android\app\build\outputs\apk\debug\app-debug.apk'
-    }
-    if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed' }
-  } finally { Pop-Location }
-
-  if (-not (Test-Path $apk)) { throw "Build finished but the APK was not found at $apk" }
-} finally { Pop-Location }
-
-# --- Deliver -----------------------------------------------------------------------------------
-$outDir = Join-Path $root 'dist-apk'
-New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-$dest = Join-Path $outDir ("LauraTV-TV-$version-vc$code-$Mode.apk")
-Copy-Item $apk $dest -Force
-$mb = [math]::Round((Get-Item $dest).Length / 1MB, 1)
-Write-Host ''
-Write-Host "Done: $dest ($mb MB)" -ForegroundColor Green
-if ($Mode -eq 'debug') {
-  Write-Host 'Debug APK: start Metro on this PC (npx expo start) and keep the TV on the same Wi-Fi, or it will stay on the splash screen.' -ForegroundColor Yellow
+  & $gradleBin $task --no-daemon
+  if ($LASTEXITCODE -ne 0) { throw "Gradle $task failed." }
+} finally {
+  Pop-Location
 }
+
+# --- 9. Copy Finished APK to dist-apk\ --------------------------------------------------------
+$apkOutDir = Join-Path $Work "app\build\outputs\apk\$Mode"
+$apkFile = Get-ChildItem -Path $apkOutDir -Filter '*.apk' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $apkFile) {
+  throw "APK output not found in $apkOutDir"
+}
+
+$distApkDir = Join-Path $root 'dist-apk'
+if (-not (Test-Path $distApkDir)) { New-Item -ItemType Directory -Force -Path $distApkDir | Out-Null }
+
+$targetName = "LauraTV-TV-$version-vc$VersionCode-$Mode.apk"
+$targetPath = Join-Path $distApkDir $targetName
+Copy-Item -Force $apkFile.FullName $targetPath
+
+$sizeMb = [math]::Round((Get-Item $targetPath).Length / 1MB, 2)
+Write-Host ""
+Write-Host "SUCCESS! APK built ($sizeMb MB):" -ForegroundColor Green
+Write-Host "  $targetPath" -ForegroundColor White
+Write-Host ""
+Write-Host "Install on Fire TV / Android TV via ADB:" -ForegroundColor DarkGray
+Write-Host "  adb install -r `"$targetPath`"" -ForegroundColor Gray

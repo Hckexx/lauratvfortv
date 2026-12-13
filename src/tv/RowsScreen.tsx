@@ -1,44 +1,49 @@
 import React from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, TVFocusGuideView, View } from 'react-native';
-import { Image } from 'expo-image';
 import { useQuery } from '@tanstack/react-query';
 import { Button, FadeBottom, Meta, Poster, Scrim } from './components';
 import { recalledFocus } from './focus';
 import { useNav } from './nav';
-import { C, FONT, SIZE, u } from './ui';
 import type { RowDef } from './data';
 import type { TvItem } from './types';
 import { removeContinueWatching } from '../features/progress/storage';
 import { removeFromWatchlist } from '../services/storage/watchlist';
 
-const ROW_ITEM_W = SIZE.poster + u(14);
-
-/**
- * The hero banner follows the focus. It listens to a tiny event bus instead of living in the parent's state,
- * so moving the focus never re-renders the rows (re-rendering rows while you navigate is what made the
- * focus ring skip around).
- */
 type Bus = { listeners: Set<(it: TvItem) => void>; emit: (it: TvItem) => void };
 const makeBus = (): Bus => {
   const listeners = new Set<(it: TvItem) => void>();
   return { listeners, emit: (it) => listeners.forEach((l) => l(it)) };
 };
 
+const RANKED_ROWS = new Set(['trend-movies', 'trend-tv', 'm-trend', 't-trend', 'a-top']);
+
 function PosterRow({
-  row, scope, restore, isDefault, bus, onLoaded, refreshToken, onUserFocus,
+  row,
+  scope,
+  restore,
+  isDefault,
+  isActiveRow,
+  bus,
+  onLoaded,
+  refreshToken,
+  onUserFocus,
+  onRowActive,
 }: {
   row: RowDef;
   scope: string;
-  /** 'default' = focus the first poster, a poster id = bring the ring back there, null = leave the focus alone. */
   restore: string | 'default' | null;
   isDefault: boolean;
+  isActiveRow: boolean;
   bus: Bus;
   onLoaded: (id: string, items: TvItem[]) => void;
   refreshToken: number;
   onUserFocus: () => void;
+  onRowActive: (rowId: string) => void;
 }) {
   const nav = useNav();
   const [bump, setBump] = React.useState(0);
+  const [activeIdx, setActiveIdx] = React.useState(0);
+  const scrollerRef = React.useRef<HTMLDivElement>(null);
+
   const q = useQuery({
     queryKey: ['tv-row', row.id, row.volatile ? refreshToken + bump : 0],
     queryFn: row.load,
@@ -47,147 +52,311 @@ function PosterRow({
   });
   const items = q.data ?? [];
 
-  React.useEffect(() => { if (q.data) onLoaded(row.id, q.data); }, [q.data, row.id, onLoaded]);
+  React.useEffect(() => {
+    if (q.data) onLoaded(row.id, q.data);
+  }, [q.data, row.id, onLoaded]);
 
-  const open = React.useCallback((it: TvItem) => {
-    nav.open(
-      it.resume
-        ? { name: 'watch', kind: it.kind, id: it.id, title: it.title, poster: it.poster, season: it.resume.season, episode: it.resume.episode }
-        : { name: 'title', kind: it.kind, id: it.id },
-    );
-  }, [nav]);
+  const open = React.useCallback(
+    (it: TvItem) => {
+      nav.open(
+        it.resume
+          ? {
+              name: 'watch',
+              kind: it.kind,
+              id: it.id,
+              title: it.title,
+              poster: it.poster,
+              season: it.resume.season,
+              episode: it.resume.episode,
+            }
+          : { name: 'title', kind: it.kind, id: it.id },
+      );
+    },
+    [nav],
+  );
 
-  const remove = React.useCallback(async (it: TvItem) => {
-    if (row.removable === 'continue') await removeContinueWatching(it.id, it.kind);
-    else if (row.removable === 'list' && it.kind !== 'mal') await removeFromWatchlist(it.id, it.kind);
-    setBump((n) => n + 1);
-  }, [row.removable]);
+  const remove = React.useCallback(
+    async (it: TvItem) => {
+      if (row.removable === 'continue') await removeContinueWatching(it.id, it.kind);
+      else if (row.removable === 'list') await removeFromWatchlist(it.id, it.kind);
+      setBump((n) => n + 1);
+    },
+    [row.removable],
+  );
 
   const focusTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  React.useEffect(() => () => { if (focusTimer.current) clearTimeout(focusTimer.current); }, []);
-  const onFocusItem = React.useCallback((it: TvItem) => {
-    onUserFocus();
-    if (focusTimer.current) clearTimeout(focusTimer.current);
-    focusTimer.current = setTimeout(() => bus.emit(it), 160);
-  }, [bus, onUserFocus]);
+  React.useEffect(
+    () => () => {
+      if (focusTimer.current) clearTimeout(focusTimer.current);
+    },
+    [],
+  );
+
+  const onFocusItem = React.useCallback(
+    (it: TvItem, idx: number) => {
+      onUserFocus();
+      onRowActive(row.id);
+      setActiveIdx(idx);
+      if (focusTimer.current) clearTimeout(focusTimer.current);
+      focusTimer.current = setTimeout(() => bus.emit(it), 90);
+    },
+    [bus, onRowActive, onUserFocus, row.id],
+  );
+
+  const scrollBy = (dx: number) => {
+    scrollerRef.current?.scrollBy({ left: dx, behavior: 'smooth' });
+  };
 
   if (!q.data && q.isLoading) {
     return (
-      <View style={s.rowWrap}>
-        <Text style={s.rowTitle}>{row.title}</Text>
-        <View style={s.skelRow}>
-          {Array.from({ length: 9 }).map((_, i) => <View key={i} style={s.skel} />)}
-        </View>
-      </View>
-    );
-  }
-  if (q.isError && !items.length) {
-    return (
-      <View style={s.rowWrap}>
-        <Text style={s.rowTitle}>{row.title}</Text>
-        <View style={s.errorRow}>
-          <Text style={s.errorText}>Couldn’t load this row.</Text>
-          <Button small label="Retry" onPress={() => void q.refetch()} />
-        </View>
-      </View>
-    );
-  }
-  if (!items.length) {
-    if (!row.emptyText) return null;
-    return (
-      <View style={s.rowWrap}>
-        <Text style={s.rowTitle}>{row.title}</Text>
-        <Text style={s.emptyText}>{row.emptyText}</Text>
-      </View>
+      <div className="mb-4 tv-row-perf">
+        <div className="text-[#9ca3af] font-display text-[19px] font-semibold px-10 mt-2">
+          {row.title}
+        </div>
+        <div className="flex px-10 py-3.5 overflow-hidden">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div
+              key={i}
+              className="w-[152px] h-[228px] rounded-[10px] bg-[#131720] shrink-0 mr-4 animate-pulse"
+            />
+          ))}
+        </div>
+      </div>
     );
   }
 
+  if (q.isError && !items.length) {
+    return (
+      <div className="mb-4 px-10">
+        <div className="text-[#9ca3af] font-display text-[19px] font-semibold mt-2">{row.title}</div>
+        <div className="flex items-center py-3 gap-4">
+          <span className="text-[#9ca3af] text-[14px]">Couldn’t load this row.</span>
+          <Button small label="Retry" rowId={row.id} onPress={() => void q.refetch()} />
+        </div>
+      </div>
+    );
+  }
+
+  if (!items.length) {
+    if (!row.emptyText) return null;
+    return (
+      <div className="mb-4 px-10">
+        <div className="text-[#f5f6f8] font-display text-[19px] font-semibold mt-2">{row.title}</div>
+        <div className="text-[#6b7280] text-[14px] mt-1.5">{row.emptyText}</div>
+      </div>
+    );
+  }
+
+  const showRanks = RANKED_ROWS.has(row.id);
+
   return (
-    <View style={s.rowWrap}>
-      <View style={s.rowHead}>
-        <View style={s.rowBar} />
-        <Text style={s.rowTitleHead}>{row.title}</Text>
-      </View>
-      <FlatList
-        horizontal
-        data={items}
-        keyExtractor={(it) => it.key}
-        showsHorizontalScrollIndicator={false}
-        // A row is at most ~20 posters: render them all so the TV's focus search always finds the next one.
-        // (Virtualised rows have no neighbour to move to, which is what sent the focus ring back to the start.)
-        initialNumToRender={items.length}
-        maxToRenderPerBatch={items.length}
-        windowSize={21}
-        removeClippedSubviews={false}
-        getItemLayout={(_, index) => ({ length: ROW_ITEM_W, offset: ROW_ITEM_W * index, index })}
-        contentContainerStyle={s.listContent}
-        renderItem={({ item, index }) => {
+    <section className="mb-3 group/row relative tv-row-perf">
+      {/* Instant row-title focus indicator */}
+      <div className="flex items-center justify-between px-10 pt-2 pb-1">
+        <div className="flex items-baseline gap-3">
+          <h3
+            className={`font-display text-[19px] font-semibold tracking-tight m-0 transition-colors duration-150 ${
+              isActiveRow ? 'text-white' : 'text-[#9ca3af]'
+            }`}
+          >
+            {row.title}
+          </h3>
+          {isActiveRow ? (
+            <span className="text-[12px] font-medium text-[var(--lt-accent)] tabular-nums">
+              {activeIdx + 1} / {items.length}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-1.5 opacity-0 group-hover/row:opacity-100 transition-opacity duration-150">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={`Scroll ${row.title} left`}
+            onClick={() => scrollBy(-620)}
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={`Scroll ${row.title} right`}
+            onClick={() => scrollBy(620)}
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
+          >
+            ›
+          </button>
+        </div>
+      </div>
+
+      <div
+        ref={scrollerRef}
+        className="flex overflow-x-auto no-scrollbar px-10 py-3.5 scroll-smooth"
+      >
+        {items.map((item, index) => {
           const fid = `${row.id}|${item.key}`;
           const preferred = restore === 'default' ? isDefault && index === 0 : restore === fid;
           return (
             <Poster
+              key={item.key}
               item={item}
               scope={scope}
               fid={fid}
+              rowId={row.id}
               preferred={preferred}
-              onFocus={onFocusItem}
+              rank={showRanks && index < 10 ? index + 1 : undefined}
+              onFocus={(it) => onFocusItem(it, index)}
               onPress={open}
               onLongPress={row.removable ? remove : undefined}
             />
           );
-        }}
-      />
-    </View>
+        })}
+      </div>
+    </section>
   );
 }
 
+/**
+ * Dual-layer GPU crossfading Hero banner modeled on Netflix / JioHotstar / Prime TV.
+ * Crossfades opacity cleanly without flashing blank frames while navigating rows.
+ */
 export function Hero({ bus, initial }: { bus: Bus; initial: TvItem | null }) {
+  const nav = useNav();
   const [item, setItem] = React.useState<TvItem | null>(null);
+  const [prevBg, setPrevBg] = React.useState<string | null>(null);
+  const [currBg, setCurrBg] = React.useState<string | null>(null);
+  const [currReady, setCurrReady] = React.useState(true);
+
   React.useEffect(() => {
     bus.listeners.add(setItem);
-    return () => { bus.listeners.delete(setItem); };
+    return () => {
+      bus.listeners.delete(setItem);
+    };
   }, [bus]);
+
   const shown = item ?? initial;
-  const bg = shown?.backdrop ?? shown?.poster ?? null;
+  const nextBg = shown?.backdrop ?? shown?.poster ?? null;
+
+  React.useEffect(() => {
+    if (!nextBg || nextBg === currBg) return;
+    setPrevBg(currBg);
+    setCurrBg(nextBg);
+    setCurrReady(false);
+  }, [nextBg, currBg]);
+
+  const openWatch = () => {
+    if (!shown) return;
+    if (shown.resume || shown.kind === 'movie') {
+      nav.open({
+        name: 'watch',
+        kind: shown.kind,
+        id: shown.id,
+        title: shown.title,
+        poster: shown.poster,
+        season: shown.resume?.season,
+        episode: shown.resume?.episode,
+      });
+    } else {
+      nav.open({ name: 'title', kind: shown.kind, id: shown.id });
+    }
+  };
+
+  const openDetails = () => {
+    if (!shown) return;
+    nav.open({ name: 'title', kind: shown.kind, id: shown.id });
+  };
+
   return (
-    <View style={s.hero}>
-      {bg ? (
-        <Image
-          source={{ uri: bg }}
-          style={[s.heroImg, !shown?.backdrop && s.heroPosterOnly]}
-          contentFit="cover"
-          transition={300}
+    <div className="relative h-[46vh] min-h-[300px] max-h-[420px] shrink-0 bg-[#0d1016] overflow-hidden">
+      {prevBg ? (
+        <img
+          src={prevBg}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-top"
         />
       ) : null}
-      <Scrim />
-      <FadeBottom height={u(90)} />
-      {shown ? (
-        <View style={s.heroText}>
-          <Meta item={shown} />
-          <Text style={s.heroTitle} numberOfLines={2}>{shown.title}</Text>
-          {shown.resume ? <Text style={s.heroResume}>{shown.resume.label}  ·  press OK to continue</Text> : null}
-          {shown.overview ? <Text style={s.heroOverview} numberOfLines={3}>{shown.overview}</Text> : null}
-        </View>
+      {currBg ? (
+        <img
+          key={currBg}
+          src={currBg}
+          alt={shown?.title ?? ''}
+          referrerPolicy="no-referrer"
+          decoding="async"
+          onLoad={() => setCurrReady(true)}
+          className={`absolute inset-0 w-full h-full object-cover object-top transition-opacity duration-300 ease-out ${
+            currReady ? 'opacity-100' : 'opacity-0'
+          } ${!shown?.backdrop ? 'left-[48%] w-[52%] opacity-60' : ''}`}
+        />
       ) : null}
-    </View>
+
+      <Scrim />
+      <FadeBottom height={140} />
+
+      {shown ? (
+        <div className="absolute left-10 bottom-7 max-w-[600px] z-10">
+          <Meta item={shown} />
+          <h1 className="font-display text-[clamp(2rem,3.4vw,3.1rem)] leading-[1.08] font-bold text-white mt-2 mb-2 text-balance line-clamp-2">
+            {shown.title}
+          </h1>
+          {shown.resume ? (
+            <div className="text-[var(--lt-accent)] text-[14px] font-semibold mb-1.5">
+              Continue · {shown.resume.label}
+            </div>
+          ) : null}
+          {shown.overview ? (
+            <p className="text-[#d1d5db] text-[14px] leading-[1.55] line-clamp-2 max-w-[54ch]">
+              {shown.overview}
+            </p>
+          ) : null}
+          <div className="flex items-center mt-4">
+            <Button
+              primary
+              small
+              rowId="hero-actions"
+              zone="hero"
+              label={shown.resume ? '▶  Resume' : shown.kind === 'movie' ? '▶  Watch Now' : '▶  Watch'}
+              onPress={openWatch}
+            />
+            <Button
+              small
+              rowId="hero-actions"
+              zone="hero"
+              label="More Info"
+              onPress={openDetails}
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
-/** A hero banner that follows the focus, and rows of posters beneath it. Used by Home, Movies, Shows, Anime and My List. */
-export function RowsScreen({ scope, rows, active }: { scope: string; rows: RowDef[]; active: boolean }) {
+export function RowsScreen({
+  scope,
+  rows,
+  active,
+}: {
+  scope: string;
+  rows: RowDef[];
+  active: boolean;
+}) {
   const nav = useNav();
   const bus = React.useMemo(makeBus, []);
   const [loaded, setLoaded] = React.useState<Record<string, TvItem[]>>({});
-  // One-shot focus placement: when the screen becomes active we ask for focus once (first poster, or the one you
-  // left), and stop asking as soon as you move or after a couple of seconds. It must never keep following you.
+  const [activeRowId, setActiveRowId] = React.useState<string | null>(null);
   const [restore, setRestore] = React.useState<string | 'default' | null>(null);
   const restoreRef = React.useRef<typeof restore>(null);
   restoreRef.current = restore;
 
   React.useEffect(() => {
-    if (!active) { setRestore(null); return; }
+    if (!active) {
+      setRestore(null);
+      return;
+    }
     setRestore(recalledFocus(scope) ?? 'default');
-    const t = setTimeout(() => setRestore(null), 2500);
+    const t = setTimeout(() => setRestore(null), 2000);
     return () => clearTimeout(t);
   }, [active, scope]);
 
@@ -201,50 +370,28 @@ export function RowsScreen({ scope, rows, active }: { scope: string; rows: RowDe
 
   const defaultRow = rows.find((r) => (loaded[r.id]?.length ?? 0) > 0)?.id;
   const firstItem = defaultRow ? loaded[defaultRow][0] : null;
+  const highlightedRow = activeRowId ?? defaultRow ?? null;
 
   return (
-    <View style={s.screen}>
+    <div className="flex flex-col h-full w-full bg-[var(--lt-bg-base)] overflow-hidden">
       <Hero bus={bus} initial={firstItem} />
-      <TVFocusGuideView autoFocus style={s.rowsArea}>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: u(60) }}>
-          {rows.map((row) => (
-            <PosterRow
-              key={row.id}
-              row={row}
-              scope={scope}
-              restore={restore}
-              isDefault={defaultRow === row.id}
-              bus={bus}
-              onLoaded={onLoaded}
-              refreshToken={nav.refreshToken}
-              onUserFocus={onUserFocus}
-            />
-          ))}
-        </ScrollView>
-      </TVFocusGuideView>
-    </View>
+      <div className="flex-1 overflow-y-auto no-scrollbar pb-14">
+        {rows.map((row) => (
+          <PosterRow
+            key={row.id}
+            row={row}
+            scope={scope}
+            restore={restore}
+            isDefault={defaultRow === row.id}
+            isActiveRow={highlightedRow === row.id}
+            bus={bus}
+            onLoaded={onLoaded}
+            refreshToken={nav.refreshToken}
+            onUserFocus={onUserFocus}
+            onRowActive={setActiveRowId}
+          />
+        ))}
+      </div>
+    </div>
   );
 }
-
-const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg.base },
-  hero: { height: u(290), backgroundColor: C.bg.surface, overflow: 'hidden' },
-  heroImg: { ...StyleSheet.absoluteFill },
-  heroPosterOnly: { left: '48%', opacity: 0.55 },
-  heroText: { position: 'absolute', left: SIZE.pad, top: u(40), width: '54%' },
-  heroTitle: { color: C.text.primary, fontSize: u(40), fontWeight: '800', marginTop: u(10), marginBottom: u(4) },
-  heroResume: { color: C.accent.primary, fontSize: FONT.body, fontWeight: '700', marginTop: u(2) },
-  heroOverview: { color: C.text.secondary, fontSize: FONT.body, lineHeight: u(22), marginTop: u(8) },
-  rowsArea: { flex: 1 },
-  rowWrap: { marginBottom: u(8) },
-  rowHead: { flexDirection: 'row', alignItems: 'center', marginLeft: SIZE.pad, marginTop: u(10) },
-  rowBar: { width: u(4), height: u(18), borderRadius: u(2), backgroundColor: C.accent.primary, marginRight: u(10) },
-  rowTitle: { color: C.text.primary, fontSize: FONT.h2, fontWeight: '700', marginLeft: SIZE.pad, marginTop: u(10) },
-  rowTitleHead: { color: C.text.primary, fontSize: FONT.h2, fontWeight: '700' },
-  listContent: { paddingHorizontal: SIZE.pad, paddingVertical: u(14) },
-  skelRow: { flexDirection: 'row', paddingHorizontal: SIZE.pad, paddingVertical: u(12), overflow: 'hidden' },
-  skel: { width: SIZE.poster, height: SIZE.posterH, borderRadius: u(14), backgroundColor: C.bg.skeleton, marginRight: u(14) },
-  errorRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SIZE.pad, paddingVertical: u(14) },
-  errorText: { color: C.text.secondary, fontSize: FONT.body, marginRight: u(18) },
-  emptyText: { color: C.text.faint, fontSize: FONT.body, marginLeft: SIZE.pad, marginTop: u(8) },
-});
