@@ -18,7 +18,7 @@
 param(
   [ValidateSet('release', 'debug')] [string] $Mode = 'release',
   [string] $Work = 'C:\ltv',
-  [int] $VersionCode = 5,
+  [int] $VersionCode = 6,
   [switch] $Clean
 )
 
@@ -419,7 +419,13 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.os.SystemClock
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.webkit.CookieManager
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -432,6 +438,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var rootContainer: FrameLayout
@@ -479,7 +488,51 @@ class MainActivity : Activity() {
             addJavascriptInterface(object {
                 @JavascriptInterface
                 fun exitApp() {
-                    runOnUiThread { finish() }
+                    this@MainActivity.runOnUiThread { finish() }
+                }
+
+                // Real touch tap at a fraction of the screen (reaches inside cross-origin player iframes)
+                @JavascriptInterface
+                fun tap(fx: Double, fy: Double) {
+                    this@MainActivity.runOnUiThread {
+                        val x = (fx * webView.width).toFloat()
+                        val y = (fy * webView.height).toFloat()
+                        val t = SystemClock.uptimeMillis()
+                        val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0)
+                        down.source = InputDevice.SOURCE_TOUCHSCREEN
+                        webView.dispatchTouchEvent(down)
+                        down.recycle()
+                        webView.postDelayed({
+                            val t2 = SystemClock.uptimeMillis()
+                            val up = MotionEvent.obtain(t2 - 70, t2, MotionEvent.ACTION_UP, x, y, 0)
+                            up.source = InputDevice.SOURCE_TOUCHSCREEN
+                            webView.dispatchTouchEvent(up)
+                            up.recycle()
+                        }, 70)
+                    }
+                }
+
+                // One-time import of data saved by the old React-Native build (continue watching, watchlist...)
+                @JavascriptInterface
+                fun legacyStorage(): String {
+                    val prefs = this@MainActivity.getSharedPreferences("lauratv_migration", Context.MODE_PRIVATE)
+                    if (prefs.getBoolean("rn_done", false)) return ""
+                    val out = JSONObject()
+                    try {
+                        val f = this@MainActivity.getDatabasePath("RKStorage")
+                        if (f.exists()) {
+                            val db = SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READONLY)
+                            try {
+                                val c = db.rawQuery("SELECT key, value FROM catalystLocalStorage", null)
+                                try {
+                                    while (c.moveToNext()) out.put(c.getString(0), c.getString(1))
+                                } finally { c.close() }
+                            } finally { db.close() }
+                        }
+                    } catch (e: Throwable) {
+                    }
+                    prefs.edit().putBoolean("rn_done", true).apply()
+                    return out.toString()
                 }
             }, "LauraTVNative")
 
@@ -500,7 +553,9 @@ class MainActivity : Activity() {
                     request: WebResourceRequest
                 ): Boolean {
                     val url = request.url
-                    // Keep app assets inside WebView; block external ad redirects on top frame
+                    // Player embeds (iframes) may navigate/redirect freely; the app page itself may not
+                    // be hijacked by ad redirects.
+                    if (!request.isForMainFrame) return false
                     if (url.host == "appassets.androidplatform.net") return false
                     return true
                 }
@@ -535,6 +590,18 @@ class MainActivity : Activity() {
                     hideSystemUi()
                 }
             }
+        }
+
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+
+        // Inject the player bridge (progress ticks, seek, subtitles) into every frame, incl. cross-origin embeds
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                val js = assets.open("www/player-bridge.js").bufferedReader().use { it.readText() }
+                WebViewCompat.addDocumentStartJavaScript(webView, js, setOf("*"))
+            }
+        } catch (e: Throwable) {
         }
 
         rootContainer.addView(

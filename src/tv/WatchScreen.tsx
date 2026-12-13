@@ -1,8 +1,9 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Chip } from './components';
-import { useTvCursor } from './focus';
+import { setSpatialNavigationPaused, useTvCursor } from './focus';
 import { useRemoteKeys } from './keys';
+import { nativeTap } from './native-input';
 import { useBackHandler, useNav, type Route } from './nav';
 import { useAnime, useSeason, useShow } from './data';
 import { animeProviders, providers } from '../services/media-api/providers';
@@ -86,6 +87,19 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
   const lastSaved = React.useRef({ at: 0, pos: undefined as number | undefined });
   const completed = React.useRef(false);
   const toastTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const iframeRef = React.useRef<HTMLIFrameElement>(null);
+  const lastTickRef = React.useRef(0);
+  const resumeDoneRef = React.useRef(false);
+  const seekRef = React.useRef({ dir: 1 as 1 | -1, at: 0, step: 10 });
+
+  const sendCmd = React.useCallback((cmd: string, v?: number) => {
+    try {
+      iframeRef.current?.contentWindow?.postMessage({ ltc: 1, cmd, v }, '*');
+    } catch {
+      // ignore
+    }
+  }, []);
+  const bridgeAlive = () => Date.now() - lastTickRef.current < 4000;
 
   const say = React.useCallback((text: string) => {
     setToast(text);
@@ -315,14 +329,39 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
   // Listen to player postMessage events for playback progress & Up Next trigger
   React.useEffect(() => {
     const onMsg = (e: MessageEvent) => {
-      const raw = typeof e.data === 'string' ? e.data : JSON.stringify(e.data ?? '');
-      const upd = parseNormalPlaybackMessage(activeId, raw);
+      const d = e.data as { lt?: number; k?: string; t?: number; d?: number; p?: boolean; e?: string; ended?: boolean; text?: string } | null;
+      if (d && typeof d === 'object' && d.lt === 1 && d.k === 'toast') {
+        if (d.text) say(d.text);
+        return;
+      }
+      let upd: ReturnType<typeof parseNormalPlaybackMessage>;
+      let fromBridge = false;
+      if (d && typeof d === 'object' && d.lt === 1 && d.k === 'tick') {
+        // Ignore short clips (ads / trailers inside the embed)
+        if (!d.d || d.d < 60) return;
+        fromBridge = true;
+        lastTickRef.current = Date.now();
+        upd = {
+          kind: d.ended || d.e === 'ended' ? 'ended' : d.e === 'pause' ? 'pause' : 'progress',
+          positionSeconds: d.t,
+          durationSeconds: d.d,
+        };
+        setPaused(!!d.p);
+        // Servers without a resume URL parameter: jump to the saved spot once
+        if (!resumeDoneRef.current) {
+          resumeDoneRef.current = true;
+          if (resumeAt && resumeAt > 30 && (d.t ?? 0) < resumeAt - 20) sendCmd('seekTo', resumeAt);
+        }
+      } else {
+        const raw = JSON.stringify({ kind: 'lauratv-provider-message', origin: e.origin, data: e.data });
+        upd = parseNormalPlaybackMessage(activeId, raw);
+      }
       if (!upd || upd.kind === 'ready') return;
       const pos = upd.positionSeconds;
       const dur = upd.durationSeconds;
       const isEnd = upd.kind === 'ended';
       const isPause = upd.kind === 'pause';
-      setPaused(isPause);
+      if (!fromBridge) setPaused(isPause);
       if (pos !== undefined) progress.current.pos = pos;
       if (dur !== undefined) progress.current.dur = dur;
 
@@ -344,7 +383,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
-  }, [activeId, next, onEnded, triggerUpNext]);
+  }, [activeId, next, onEnded, triggerUpNext, say, sendCmd, resumeAt]);
 
   const reload = React.useCallback(() => {
     void persistRef.current();
@@ -354,6 +393,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
     setLoaded(false);
     setUpNextSec(null);
     loadStartRef.current = Date.now();
+    resumeDoneRef.current = false;
     setWebKey((n) => n + 1);
     setMenuOpen(false);
   }, []);
@@ -368,6 +408,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
       setEnded(false);
       setLoaded(false);
       loadStartRef.current = Date.now();
+      resumeDoneRef.current = false;
       setWebKey((n) => n + 1);
       setMenuOpen(false);
       if (isAuto) {
@@ -422,21 +463,49 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
     onNextTrack: next ? goNext : undefined,
   });
 
+  const togglePlay = () => {
+    if (bridgeAlive()) {
+      sendCmd('toggle');
+    } else {
+      void nativeTap(0.5, 0.5); // real touch on the player's own play button / video
+    }
+  };
+
+  const stepSeek = (dir: 1 | -1, fixed?: number) => {
+    const now = Date.now();
+    const prev = seekRef.current;
+    const step = fixed ?? (now - prev.at < 900 && prev.dir === dir ? Math.min(prev.step * 2, 60) : 10);
+    seekRef.current = { dir, at: now, step };
+    if (bridgeAlive()) {
+      sendCmd('seek', dir * step);
+      say(`${dir > 0 ? '+' : '-'}${step}s`);
+    } else {
+      say('Seek not available on this server yet - try Cursor mode');
+    }
+  };
+
   useRemoteKeys((key) => {
     if (tvCursor.enabled) return;
+    const idle = !menuOpen && !reportOpen && upNextSec === null && !showError;
     if (key === 'menu') {
       setMenuOpen((o) => !o);
     } else if ((key === 'up' || key === 'down') && !menuOpen && upNextSec === null) {
       setMenuOpen(true);
     } else if (key === 'nextTrack' && next) {
       goNext();
+    } else if (key === 'left' && idle) {
+      stepSeek(-1);
+    } else if (key === 'right' && idle) {
+      stepSeek(1);
+    } else if (key === 'select' && idle) {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body || a.tagName === 'IFRAME') togglePlay();
     } else if (key === 'playPause' && !menuOpen) {
-      setPaused((p) => !p);
-      say(paused ? 'Play' : 'Pause');
+      togglePlay();
     } else if (key === 'rewind' && !menuOpen) {
-      say('Rewind 10s');
+      stepSeek(-1, 10);
     } else if (key === 'fastForward' && !menuOpen) {
-      say('Forward 10s');
+      stepSeek(1, 10);
     }
   });
 
@@ -482,6 +551,12 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
 
   const source = failed === null && ready && !animeNoSource && !animeLoading && baseUrl !== 'about:blank';
   const showError = failed !== null || animeNoSource;
+
+  // While just watching, arrows seek instead of moving UI focus
+  React.useEffect(() => {
+    setSpatialNavigationPaused(!menuOpen && !reportOpen && upNextSec === null && !showError && !tvCursor.enabled);
+    return () => setSpatialNavigationPaused(false);
+  }, [menuOpen, reportOpen, upNextSec, showError, tvCursor.enabled]);
   const errorText = animeNoSource
     ? animeMap.data && !animeMap.data.ok
       ? animeMap.data.message
@@ -498,6 +573,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
     <div className="relative h-full w-full bg-black overflow-hidden">
       {source ? (
         <iframe
+          ref={iframeRef}
           key={webKey}
           src={url}
           title={title}
@@ -723,6 +799,26 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
               onPress={() => {
                 setMenuOpen(false);
                 tvCursor.setEnabled(true);
+              }}
+            />
+            <Button
+              small
+              rowId="wm-actions"
+              zone="modal"
+              label="Subtitles (cycle)"
+              onPress={() => {
+                sendCmd('subs');
+                setMenuOpen(false);
+              }}
+            />
+            <Button
+              small
+              rowId="wm-actions"
+              zone="modal"
+              label="Audio track"
+              onPress={() => {
+                sendCmd('audio');
+                setMenuOpen(false);
               }}
             />
             <Button small rowId="wm-actions" zone="modal" label="Reload" onPress={reload} />

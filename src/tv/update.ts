@@ -18,8 +18,8 @@ export type TvRelease = {
 };
 
 export const installedVersion = () => ({
-  code: 5,
-  name: '1.3.0',
+  code: 6,
+  name: '1.4.0',
 });
 
 /**

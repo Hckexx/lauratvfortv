@@ -1,5 +1,6 @@
 import React from 'react';
 import { useBackHandler } from './nav';
+import { nativeTap } from './native-input';
 import { usePlaybackPrefs, type CursorSpeed } from '../features/player/subtitle-audio-pref';
 
 type CursorContextValue = {
@@ -223,10 +224,23 @@ export function TvCursorProvider({ children }: { children: React.ReactNode }) {
             hit.focus?.();
             hit.click?.();
           } else {
-            triggerCursorFallback(x / window.innerWidth, y / window.innerHeight);
+            const fx = x / window.innerWidth;
+            const fy = y / window.innerHeight;
+            void nativeTap(fx, fy).then((ok) => {
+              if (!ok) triggerCursorFallback(fx, fy);
+            });
           }
         }
         return;
+      }
+
+      if (e.key === 'Enter' && !isInput && !e.isTrusted) {
+        const a = document.activeElement as HTMLElement | null;
+        if (a && a !== document.body && (a.tagName === 'BUTTON' || a.tagName === 'A' || a.getAttribute('role') === 'button')) {
+          e.preventDefault();
+          a.click();
+          return;
+        }
       }
 
       if (spatialNavigationPaused) return;
