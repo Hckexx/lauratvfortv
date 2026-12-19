@@ -20,7 +20,7 @@ Options:
 - Runs `npm install`, `npm run lint`, and `npm run build` to produce the optimized web bundle (`dist/`).
 - Generates a lightweight native Android TV Gradle shell (`in.lauratv.tv`, Leanback launcher, standard Android mobile adaptive & legacy icons across `mdpi`–`xxxhdpi` using `assets/adaptive-icon.png` + `#0D0F12`, properly scaled `320x180`/`640x360` TV banners, hardware D-pad/Media key bridge, and popup/ad blocker) inside `C:\ltv`.
 - Automatically signs release builds using your existing `LAURATV_STORE_FILE`, `LAURATV_STORE_PASSWORD`, `LAURATV_KEY_ALIAS`, and `LAURATV_KEY_PASSWORD` properties from `~\.gradle\gradle.properties` (falls back to debug signing if omitted).
-- Copies the finished APK (~3–5 MB) to `dist-apk\LauraTV-TV-1.4.3-vc9-release.apk`.
+- Copies the finished APK (~3–5 MB) to `dist-apk\LauraTV-TV-1.4.4-vc10-release.apk`.
 
 ### Prerequisites
 - Node.js 18+
@@ -37,5 +37,5 @@ Then open a new PowerShell window and run `.\scripts\build-apk.ps1`.
 
 ```powershell
 adb connect <TV_IP>:5555
-adb install -r dist-apk\LauraTV-TV-1.4.3-vc9-release.apk
+adb install -r dist-apk\LauraTV-TV-1.4.4-vc10-release.apk
 ```

@@ -18,7 +18,7 @@
 param(
   [ValidateSet('release', 'debug')] [string] $Mode = 'release',
   [string] $Work = 'C:\ltv',
-  [int] $VersionCode = 9,
+  [int] $VersionCode = 10,
   [switch] $Clean
 )
 
@@ -542,7 +542,7 @@ class MainActivity : Activity() {
                                 } finally { c.close() }
                             } finally { db.close() }
                         }
-                    } catch (_: Throwable) {
+                    } catch (e: Throwable) {
                     }
                     prefs.edit().putBoolean("rn_done", true).apply()
                     return out.toString()
@@ -550,6 +550,12 @@ class MainActivity : Activity() {
             }, "LauraTVNative")
 
             webViewClient = object : WebViewClient() {
+                // If Android kills the WebView's renderer (low memory on cheap sticks), reload instead of crashing
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    this@MainActivity.runOnUiThread { view.loadUrl("https://appassets.androidplatform.net/assets/www/index.html") }
+                    return true
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest
@@ -613,7 +619,7 @@ class MainActivity : Activity() {
                 val js = assets.open("www/player-bridge.js").bufferedReader().use { it.readText() }
                 WebViewCompat.addDocumentStartJavaScript(webView, js, setOf("*"))
             }
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
         }
 
         rootContainer.addView(
@@ -640,8 +646,8 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun dispatchWebKey(jsKey: String, keyCode: Int, type: String = "keydown") {
-        val js = "window.dispatchEvent(new KeyboardEvent('$type',{key:'$jsKey',keyCode:$keyCode,bubbles:true,cancelable:true}));"
+    private fun dispatchWebKey(jsKey: String, keyCode: Int, type: String = "keydown", repeat: Boolean = false) {
+        val js = "window.dispatchEvent(new KeyboardEvent('$type',{key:'$jsKey',keyCode:$keyCode,repeat:$repeat,bubbles:true,cancelable:true}));"
         webView.evaluateJavascript(js, null)
     }
 
@@ -673,7 +679,11 @@ class MainActivity : Activity() {
                 webView.webChromeClient?.onHideCustomView()
                 return true
             }
-            dispatchWebKey(mapped.first, mapped.second, type)
+            val isRepeat = event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0
+            // Holding OK / Back / media keys must not fire the action again and again; arrows may repeat.
+            val arrow = event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
+            if (isRepeat && !arrow) return true
+            dispatchWebKey(mapped.first, mapped.second, type, isRepeat)
             return true
         }
         return super.dispatchKeyEvent(event)

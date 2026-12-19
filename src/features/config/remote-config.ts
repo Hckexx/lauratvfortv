@@ -67,16 +67,23 @@ export async function refreshRemoteConfig(): Promise<void> {
   const timer = setTimeout(() => ctrl.abort(), 4000);
   try {
     const origin = new URL(URL_BASE).origin;
-    const res = await fetch(`${origin}/rest/v1/app_config?select=key,value&key=eq.app`, {
+    const res = await fetch(`${origin}/rest/v1/app_config?select=key,value&key=in.(app,tv)`, {
       headers: supabaseHeaders(ANON_KEY, { Accept: 'application/json' }),
       signal: ctrl.signal,
     });
     if (!res.ok) return; // table not created yet, or a hiccup: keep what we have
     const rows = (await res.json()) as { key: string; value: unknown }[];
     const appRow = Array.isArray(rows) ? rows.find((r) => r.key === 'app') : undefined;
-    const next = parseRemoteConfig(appRow?.value);
-    publish(next);
-    try { await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(appRow?.value ?? {})); } catch { /* ignore */ }
+    const tvRow = Array.isArray(rows) ? rows.find((r) => r.key === 'tv') : undefined;
+    // The TV has its own player list (row "tv"); until the owner sets one, it follows the phone app's list.
+    const tvProv = (tvRow?.value as { providers?: { order?: unknown[]; disabled?: unknown[] } } | undefined)?.providers;
+    const tvHasList = !!tvProv && ((tvProv.order?.length ?? 0) > 0 || (tvProv.disabled?.length ?? 0) > 0);
+    const merged = {
+      ...((appRow?.value as Record<string, unknown>) ?? {}),
+      ...(tvHasList ? { providers: tvProv } : {}),
+    };
+    publish(parseRemoteConfig(merged));
+    try { await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(merged)); } catch { /* ignore */ }
   } catch {
     /* offline or timed out */
   } finally {

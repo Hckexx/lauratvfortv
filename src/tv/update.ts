@@ -18,7 +18,7 @@ export type TvRelease = {
   mandatory: boolean;
 };
 
-const BUILT_IN = { code: 9, name: '1.4.3' };
+const BUILT_IN = { code: 10, name: '1.4.4' };
 export const installedVersion = () => nativeAppVersion() ?? BUILT_IN;
 
 /**
