@@ -1,4 +1,5 @@
 import { supabaseHeaders } from '../utils/supabase-headers';
+import { nativeAppVersion } from './native-input';
 
 const URL_BASE = (
   import.meta.env.VITE_RELEASES_SUPABASE_URL ||
@@ -17,10 +18,8 @@ export type TvRelease = {
   mandatory: boolean;
 };
 
-export const installedVersion = () => ({
-  code: 8,
-  name: '1.4.2',
-});
+const BUILT_IN = { code: 9, name: '1.4.3' };
+export const installedVersion = () => nativeAppVersion() ?? BUILT_IN;
 
 /**
  * Looks for the newest row with platform "tv" in the releases table.

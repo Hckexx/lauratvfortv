@@ -18,7 +18,7 @@
 param(
   [ValidateSet('release', 'debug')] [string] $Mode = 'release',
   [string] $Work = 'C:\ltv',
-  [int] $VersionCode = 8,
+  [int] $VersionCode = 9,
   [switch] $Clean
 )
 
@@ -421,6 +421,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Build
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -489,6 +490,18 @@ class MainActivity : Activity() {
                 @JavascriptInterface
                 fun exitApp() {
                     this@MainActivity.runOnUiThread { finish() }
+                }
+
+                // The real installed version, so update checks never depend on a hard-coded number
+                @JavascriptInterface
+                fun appVersion(): String {
+                    return try {
+                        val pi = this@MainActivity.packageManager.getPackageInfo(this@MainActivity.packageName, 0)
+                        val code = if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()
+                        "$code|${pi.versionName}"
+                    } catch (e: Throwable) {
+                        ""
+                    }
                 }
 
                 // Real touch tap at a fraction of the screen (reaches inside cross-origin player iframes)

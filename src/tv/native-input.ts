@@ -2,7 +2,21 @@ type NativeBridge = {
   tap?: (fx: number, fy: number) => void;
   exitApp?: () => void;
   legacyStorage?: () => string;
+  appVersion?: () => string;
 };
+
+/** Installed versionCode / versionName straight from Android, or null outside the TV shell. */
+export function nativeAppVersion(): { code: number; name: string } | null {
+  try {
+    const raw = (window as unknown as { LauraTVNative?: { appVersion?: () => string } }).LauraTVNative?.appVersion?.();
+    if (!raw) return null;
+    const [c, n] = raw.split('|');
+    const code = Number.parseInt(c, 10);
+    return Number.isFinite(code) ? { code, name: n || '' } : null;
+  } catch {
+    return null;
+  }
+}
 
 function bridge(): NativeBridge | undefined {
   return (window as unknown as { LauraTVNative?: NativeBridge }).LauraTVNative;
