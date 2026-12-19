@@ -18,8 +18,8 @@ export type TvRelease = {
 };
 
 export const installedVersion = () => ({
-  code: 7,
-  name: '1.4.1',
+  code: 8,
+  name: '1.4.2',
 });
 
 /**
@@ -44,7 +44,12 @@ export async function fetchLatestTvRelease(): Promise<TvRelease | null> {
       versionCode: r.version_code,
       versionName: r.version_name,
       notes: typeof r.release_notes === 'string' ? r.release_notes : null,
-      link: typeof r.apk_path === 'string' && /^https:\/\//i.test(r.apk_path) ? r.apk_path : null,
+      link:
+        typeof r.apk_path === 'string' &&
+        /^https:\/\//i.test(r.apk_path) &&
+        !/LauraTV\.apk$/i.test(r.apk_path.split('?')[0]) // never offer the phone build to a TV
+          ? r.apk_path
+          : null,
       mandatory: r.is_mandatory === true,
     };
   } catch {
