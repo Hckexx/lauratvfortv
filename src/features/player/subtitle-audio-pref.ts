@@ -8,7 +8,7 @@ const TITLE_AUDIO_KEY = '@laura_tv:anime_audio_by_title_v1';
 const MAX_TITLE_AUDIO = 150;
 
 export type SubtitleLang = 'off' | 'en' | 'es' | 'fr' | 'hi' | 'ja' | 'ar';
-export type CursorSpeed = 'normal' | 'fast' | 'turbo';
+export type CursorSpeed = 'slow' | 'normal' | 'fast';
 export type ScreensaverIdleMinutes = 0 | 1 | 3 | 5;
 
 export type PlaybackPrefs = {
@@ -17,6 +17,8 @@ export type PlaybackPrefs = {
   autoPlayNext: boolean;
   autoFailover: boolean;
   cursorSpeed: CursorSpeed;
+  /** 2 = speeds are now relative to the screen width (old pixel speeds were far too fast) */
+  cursorSpeedV?: number;
   screensaverMinutes: ScreensaverIdleMinutes;
 };
 
@@ -35,7 +37,8 @@ const DEFAULT_PREFS: PlaybackPrefs = {
   subtitleLang: 'en',
   autoPlayNext: true,
   autoFailover: true,
-  cursorSpeed: 'fast',
+  cursorSpeed: 'normal',
+  cursorSpeedV: 2,
   screensaverMinutes: 3,
 };
 
@@ -55,6 +58,13 @@ async function ensureLoaded() {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PlaybackPrefs>;
       prefs = { ...DEFAULT_PREFS, ...parsed };
+      if (parsed.cursorSpeedV !== 2) {
+        // old names: normal / fast (the old default) / turbo -> slow / normal / fast
+        const old = parsed.cursorSpeed as string | undefined;
+        prefs.cursorSpeed = old === 'turbo' ? 'fast' : old === 'normal' ? 'slow' : 'normal';
+        prefs.cursorSpeedV = 2;
+        void AsyncStorage.setItem(PREFS_KEY, JSON.stringify(prefs)).catch(() => {});
+      }
       emit();
     }
   } catch {

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Chip } from './components';
-import { setSpatialNavigationPaused, useTvCursor } from './focus';
+import { claimMenuKey, setSpatialNavigationPaused, useTvCursor } from './focus';
 import { useRemoteKeys } from './keys';
 import { nativeTap } from './native-input';
 import { useBackHandler, useNav, type Route } from './nav';
@@ -542,12 +542,30 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
     return () => setSpatialNavigationPaused(false);
   }, [menuOpen, reportOpen, upNextSec, showError, tvCursor.enabled]);
 
+  // The Menu button belongs to this screen: it opens the player drawer and never the pointer.
+  React.useEffect(() => {
+    claimMenuKey(true);
+    return () => claimMenuKey(false);
+  }, []);
+
+  // The drawer and the pointer are never on together (the drawer would sit on top of the pointer).
+  React.useEffect(() => {
+    if (menuOpen && tvCursor.enabled) tvCursor.setEnabled(false);
+  }, [menuOpen, tvCursor]);
+
   useRemoteKeys((key) => {
+    if (key === 'menu') {
+      if (tvCursor.enabled) {
+        tvCursor.setEnabled(false); // Menu while pointing: leave pointer mode and show the drawer
+        setMenuOpen(true);
+      } else {
+        setMenuOpen((o) => !o);
+      }
+      return;
+    }
     if (tvCursor.enabled) return;
     const idle = !menuOpen && !reportOpen && upNextSec === null && !showError;
-    if (key === 'menu') {
-      setMenuOpen((o) => !o);
-    } else if ((key === 'up' || key === 'down') && !menuOpen && upNextSec === null && !reportOpen) {
+    if ((key === 'up' || key === 'down') && !menuOpen && upNextSec === null && !reportOpen) {
       setMenuOpen(true);
     } else if (key === 'nextTrack' && next) {
       goNext();

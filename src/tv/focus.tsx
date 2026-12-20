@@ -44,11 +44,24 @@ export function useTvCursor() {
   return React.useContext(CursorContext);
 }
 
+/**
+ * Pointer speed as a fraction of the screen width per second, so it feels the same on any TV.
+ * It starts slow (a tap moves a few pixels, good for precision) and speeds up the longer an arrow is held.
+ */
 const SPEED_PROFILE: Record<CursorSpeed, { base: number; max: number; accel: number }> = {
-  normal: { base: 460, max: 1120, accel: 1600 },
-  fast: { base: 680, max: 1680, accel: 2600 },
-  turbo: { base: 940, max: 2300, accel: 3600 },
+  slow: { base: 0.09, max: 0.28, accel: 0.22 },
+  normal: { base: 0.14, max: 0.44, accel: 0.36 },
+  fast: { base: 0.21, max: 0.68, accel: 0.55 },
 };
+
+let menuKeyClaimed = false;
+/**
+ * The player screen owns the remote's Menu button (it opens the player drawer). While claimed, Menu no longer
+ * toggles the pointer, so the drawer and the pointer can never open together.
+ */
+export function claimMenuKey(claimed: boolean) {
+  menuKeyClaimed = claimed;
+}
 
 function isVisibleElement(el: HTMLElement): boolean {
   if (el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return false;
@@ -210,6 +223,7 @@ export function TvCursorProvider({ children }: { children: React.ReactNode }) {
 
       if ((e.key === 'ContextMenu' || (e.key === 'c' && e.altKey)) && !isInput) {
         e.preventDefault();
+        if (e.key === 'ContextMenu' && menuKeyClaimed) return;
         toggle();
         return;
       }
@@ -317,8 +331,11 @@ export function TvCursorProvider({ children }: { children: React.ReactNode }) {
         vx /= len;
         vy /= len;
         const holdSec = Math.max(0, (now - holdStartRef.current) / 1000);
-        const profile = SPEED_PROFILE[speedRef.current];
-        const speed = Math.min(profile.max, profile.base + holdSec * profile.accel);
+        const profile = SPEED_PROFILE[speedRef.current] ?? SPEED_PROFILE.normal;
+        const w = window.innerWidth;
+        // first 0.2 s at about half speed: a quick tap is a precise nudge
+        const fine = holdSec < 0.2 ? 0.55 : 1;
+        const speed = Math.min(profile.max, profile.base + holdSec * profile.accel) * w * fine;
         posRef.current.x = Math.max(8, Math.min(window.innerWidth - 8, posRef.current.x + vx * speed * dt));
         posRef.current.y = Math.max(8, Math.min(window.innerHeight - 8, posRef.current.y + vy * speed * dt));
       }

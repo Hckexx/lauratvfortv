@@ -117,7 +117,7 @@ function PosterRow({
           {Array.from({ length: 10 }).map((_, i) => (
             <div
               key={i}
-              className="w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[7px] bg-white/[0.04] shrink-0 mr-3 animate-pulse"
+              className="w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[11px] bg-white/[0.04] shrink-0 mr-3 animate-pulse"
             />
           ))}
         </div>
@@ -152,7 +152,13 @@ function PosterRow({
   return (
     <section className="mb-1.5 group/row relative tv-row-perf">
       <div className="flex items-center justify-between px-7 pt-1.5 pb-0.5">
-        <div className="flex items-baseline gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className={`w-[3px] h-[14px] rounded-full transition-colors duration-150 ${
+              isActiveRow ? 'bg-[var(--lt-accent)]' : 'bg-[var(--lt-accent)]/35'
+            }`}
+          />
           <h3
             className={`font-display text-[14.5px] font-semibold tracking-tight m-0 transition-colors duration-150 ${
               isActiveRow ? 'text-white' : 'text-[#8b92a1]'

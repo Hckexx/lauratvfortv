@@ -42,9 +42,9 @@ export const Poster = React.memo(function Poster({
         {(f) => (
           <>
             <div
-              className={`relative w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[7px] overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
+              className={`relative w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[11px] overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
                 f
-                  ? 'ring-[2px] ring-white shadow-[0_12px_28px_rgba(0,0,0,0.82)]'
+                  ? 'ring-[2px] ring-white shadow-[0_14px_32px_rgba(0,0,0,0.85),0_0_22px_rgba(229,184,105,0.22)]'
                   : 'ring-1 ring-white/[0.08]'
               }`}
             >
@@ -78,8 +78,8 @@ export const Poster = React.memo(function Poster({
                 </span>
               ) : null}
 
-              {item.rating && f ? (
-                <span className="pointer-events-none absolute right-2 bottom-1.5 text-[10.5px] font-semibold text-[var(--lt-accent)] tabular-nums">
+              {item.rating ? (
+                <span className="pointer-events-none absolute left-1.5 top-1.5 px-1.5 py-[2px] rounded-full bg-black/65 backdrop-blur-sm text-[9.5px] font-bold leading-none text-[var(--lt-accent)] tabular-nums">
                   ★ {item.rating.toFixed(1)}
                 </span>
               ) : null}
@@ -104,6 +104,10 @@ export const Poster = React.memo(function Poster({
             {item.resume ? (
               <div className="text-[var(--lt-accent)] text-[10.5px] mt-0.5 px-0.5 truncate">
                 {item.resume.label}
+              </div>
+            ) : item.year ? (
+              <div className="text-[#6b7280] text-[10px] mt-0.5 px-0.5 truncate tabular-nums">
+                {item.year} · {item.kind === 'movie' ? 'Movie' : item.kind === 'tv' ? 'Series' : 'Anime'}
               </div>
             ) : null}
           </>
@@ -157,8 +161,8 @@ export function Button({
       grow={1.03}
       className={`inline-flex items-center justify-center mr-2.5 mb-1.5 font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 ${
         small
-          ? 'min-w-[78px] h-8 px-3.5 rounded-md text-[12px]'
-          : 'min-w-[112px] h-9 px-4 rounded-md text-[12.5px]'
+          ? 'min-w-[78px] h-8 px-4 rounded-full text-[12px]'
+          : 'min-w-[112px] h-9 px-5 rounded-full text-[12.5px]'
       } ${
         primary
           ? 'bg-[#f5f6f8] text-[#08090d] ring-1 ring-transparent'
@@ -213,7 +217,7 @@ export function Chip({
       rowId={rowId}
       zone={zone}
       grow={1.03}
-      className={`inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md mr-2 mb-1.5 text-[12px] font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
+      className={`inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-full mr-2 mb-1.5 text-[12px] font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
         selected
           ? 'bg-[var(--lt-accent-muted)] text-[var(--lt-accent)] ring-1 ring-[var(--lt-accent-border)]'
           : 'bg-[var(--lt-bg-surface)] text-[#d1d5db] ring-1 ring-white/[0.09]'

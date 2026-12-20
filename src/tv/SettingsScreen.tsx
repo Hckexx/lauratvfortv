@@ -283,9 +283,9 @@ export function SettingsScreen({
 
         <Row
           label="Pointer speed"
-          hint="Speed of the on-demand TV pointer when enabled."
+          hint="How fast the on-screen pointer moves. Tap an arrow for a small step, hold it to speed up."
         >
-          {(['normal', 'fast', 'turbo'] as CursorSpeed[]).map((sp) => (
+          {(['slow', 'normal', 'fast'] as CursorSpeed[]).map((sp) => (
             <Chip
               key={sp}
               rowId="set-cursor"
