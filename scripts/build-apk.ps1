@@ -18,7 +18,7 @@
 param(
   [ValidateSet('release', 'debug')] [string] $Mode = 'release',
   [string] $Work = 'C:\ltv',
-  [int] $VersionCode = 11,
+  [int] $VersionCode = 12,
   [switch] $Clean
 )
 

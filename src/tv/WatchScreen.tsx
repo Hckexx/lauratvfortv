@@ -815,8 +815,15 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
       {menuOpen ? (
         <div
           data-focus-trap="true"
-          className="absolute left-0 right-0 bottom-0 z-30 px-7 pt-4 pb-5 bg-[#08090d]/94 backdrop-blur-md border-t border-white/[0.08]"
+          className="absolute left-0 right-0 bottom-0 z-30 px-8 pt-16 pb-5 bg-gradient-to-t from-[#06070a] via-[#06070a]/95 to-transparent"
         >
+          <div className="flex items-end justify-between gap-6 mb-3">
+            <div className="min-w-0">
+              <div className="font-display text-white text-[18px] font-bold leading-tight truncate drop-shadow">{title}</div>
+              {subtitle ? <div className="text-white/60 text-[12px] truncate">{subtitle}</div> : null}
+            </div>
+            <span className="text-[10.5px] text-white/45 shrink-0">Menu or Back to close</span>
+          </div>
           {/* Live progress bar when native bridge reports ticks */}
           {timeView && timeView.dur > 0 ? (
             <div className="mb-3.5">
@@ -824,10 +831,15 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                 <span>{formatTime(timeView.pos)}</span>
                 <span>{formatTime(timeView.dur)}</span>
               </div>
-              <div className="w-full h-[3px] rounded-full bg-white/15 overflow-hidden">
+              <div className="relative w-full h-[5px] rounded-full bg-white/15">
                 <div
-                  className="h-full bg-[var(--lt-accent)] transition-[width] duration-300"
+                  className="h-full rounded-full bg-[var(--lt-accent)] transition-[width] duration-300"
                   style={{ width: `${pct}%` }}
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1/2 w-3 h-3 -mt-1.5 -ml-1.5 rounded-full bg-white shadow-[0_0_10px_rgba(229,184,105,0.8)]"
+                  style={{ left: `${pct}%` }}
                 />
               </div>
             </div>
@@ -850,14 +862,14 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
               small
               rowId="wm-actions"
               zone="modal"
-              label="-10s"
+              label="‹‹  10s"
               onPress={() => stepSeek(-1, 10)}
             />
             <Button
               small
               rowId="wm-actions"
               zone="modal"
-              label="+10s"
+              label="10s  ››"
               onPress={() => stepSeek(1, 10)}
             />
             {next ? (
@@ -871,6 +883,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                 onPress={goNext}
               />
             ) : null}
+            <span aria-hidden="true" className="w-px h-6 bg-white/15 mx-2 mb-1.5" />
             <Button
               small
               rowId="wm-actions"
@@ -891,6 +904,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                 setMenuOpen(false);
               }}
             />
+            <span aria-hidden="true" className="w-px h-6 bg-white/15 mx-2 mb-1.5" />
             <Button
               small
               rowId="wm-actions"
@@ -923,7 +937,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
 
           <div className="mt-3 flex flex-wrap items-start gap-6">
             <div>
-              <div className="text-[#8b92a1] text-[11px] font-medium mb-1.5">Server</div>
+              <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Server</div>
               <div className="flex flex-wrap">
                 {serverList.map((p) => {
                   const st = getServerHealthStatus(health[p.id]);
@@ -945,7 +959,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
             </div>
 
             <div>
-              <div className="text-[#8b92a1] text-[11px] font-medium mb-1.5">Subtitles</div>
+              <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Subtitles</div>
               <div className="flex flex-wrap">
                 {SUBTITLE_LANGUAGES.map((lang) => (
                   <Chip
@@ -962,7 +976,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
 
             {viaMal && activeId === 'iris' ? (
               <div>
-                <div className="text-[#8b92a1] text-[11px] font-medium mb-1.5">Audio</div>
+                <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Audio</div>
                 <div className="flex flex-wrap">
                   <Chip
                     rowId="wm-audio"

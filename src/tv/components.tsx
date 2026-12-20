@@ -282,6 +282,34 @@ export function Meta({ item }: { item: Pick<TvItem, 'kind' | 'year' | 'rating'> 
   );
 }
 
+/** Kind / year / rating as small pills (used on the hero and the title page). */
+export function MetaPills({ item }: { item: Pick<TvItem, 'kind' | 'year' | 'rating'> }) {
+  const kindLabel = item.kind === 'movie' ? 'Movie' : item.kind === 'tv' ? 'Series' : 'Anime';
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="px-2.5 py-[3px] rounded-full bg-[var(--lt-accent)] text-[#08090d] text-[10px] font-extrabold uppercase tracking-[0.12em]">
+        {kindLabel}
+      </span>
+      {item.year ? <span className="text-[12px] font-semibold text-[#e5e7eb] tabular-nums">{item.year}</span> : null}
+      {item.rating ? (
+        <span className="px-2 py-[3px] rounded-full bg-white/10 backdrop-blur-sm text-[11px] font-bold text-[var(--lt-accent)] tabular-nums">
+          ★ {item.rating.toFixed(1)}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** Section heading with the gold accent bar. */
+export function SectionTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <h3 className="flex items-center gap-2 font-display text-[14.5px] font-semibold text-white m-0">
+      <span aria-hidden="true" className="w-[3px] h-[14px] rounded-full bg-[var(--lt-accent)]" />
+      {children}
+    </h3>
+  );
+}
+
 export function Spinner({ text }: { text?: string }) {
   return (
     <div className="flex-1 flex flex-col items-center justify-center gap-2.5 h-full">

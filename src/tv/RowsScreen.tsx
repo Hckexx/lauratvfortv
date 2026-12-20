@@ -1,6 +1,6 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, FadeBottom, Meta, Poster, Scrim } from './components';
+import { Button, FadeBottom, MetaPills, Poster, Scrim } from './components';
 import { recalledFocus } from './focus';
 import { useNav } from './nav';
 import type { RowDef } from './data';
@@ -271,7 +271,7 @@ export function Hero({ bus, initial }: { bus: Bus; initial: TvItem | null }) {
   };
 
   return (
-    <div className="relative h-[39vh] min-h-[218px] max-h-[320px] shrink-0 bg-[#0b0d13] overflow-hidden">
+    <div className="relative h-[54vh] min-h-[250px] max-h-[430px] shrink-0 bg-[#0b0d13] overflow-hidden">
       {prevBg ? (
         <img
           src={prevBg}
@@ -296,12 +296,12 @@ export function Hero({ bus, initial }: { bus: Bus; initial: TvItem | null }) {
       ) : null}
 
       <Scrim />
-      <FadeBottom height={115} />
+      <FadeBottom height={170} />
 
       {shown ? (
-        <div className="absolute left-7 bottom-4 max-w-[490px] z-10">
-          <Meta item={shown} />
-          <h1 className="font-display text-[clamp(1.35rem,2.3vw,2.15rem)] leading-[1.1] font-bold tracking-tight text-white mt-1.5 mb-1.5 text-balance line-clamp-2">
+        <div className="absolute left-7 bottom-5 max-w-[540px] z-10">
+          <MetaPills item={shown} />
+          <h1 className="font-display text-[clamp(1.7rem,3.1vw,2.9rem)] leading-[1.04] font-extrabold tracking-tight text-white mt-2.5 mb-2 text-balance line-clamp-2 drop-shadow-[0_3px_14px_rgba(0,0,0,0.7)]">
             {shown.title}
           </h1>
           {shown.resume ? (
@@ -310,11 +310,11 @@ export function Hero({ bus, initial }: { bus: Bus; initial: TvItem | null }) {
             </div>
           ) : null}
           {shown.overview ? (
-            <p className="text-[#c8cdd6] text-[12.5px] leading-[1.5] line-clamp-2 max-w-[50ch]">
+            <p className="text-[#d4d8df] text-[13px] leading-[1.55] line-clamp-3 max-w-[52ch]">
               {shown.overview}
             </p>
           ) : null}
-          <div className="flex items-center mt-3">
+          <div className="flex items-center mt-3.5">
             <Button
               primary
               small

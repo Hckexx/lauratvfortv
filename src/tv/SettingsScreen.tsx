@@ -42,7 +42,7 @@ function Row({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 py-3 border-b border-white/[0.06]">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 mb-2 rounded-2xl bg-white/[0.035] ring-1 ring-white/[0.06]">
       <div className="flex-1 min-w-[220px]">
         <div className="text-[#f3f4f6] text-[13.5px] font-semibold">{label}</div>
         {hint ? (
@@ -139,11 +139,16 @@ export function SettingsScreen({
 
   return (
     <div className="h-full w-full bg-[var(--lt-bg-base)] overflow-y-auto no-scrollbar">
-      <div className="px-8 pt-6 pb-12 max-w-[820px]">
+      <div className="px-8 pt-6 pb-12 max-w-[880px]">
         <div className="flex flex-wrap items-baseline justify-between gap-3 mb-1">
-          <h1 className="font-display text-white text-[22px] font-bold tracking-tight">Settings</h1>
-          <div className="text-[11.5px] text-[#8b92a1] tabular-nums">
-            {displayName} · {counts.cw} in progress · {counts.list} in My List
+          <h1 className="flex items-center gap-2.5 font-display text-white text-[24px] font-extrabold tracking-tight">
+            <span aria-hidden="true" className="w-[4px] h-[22px] rounded-full bg-[var(--lt-accent)]" />
+            Settings
+          </h1>
+          <div className="flex items-center gap-2 text-[11.5px] font-semibold tabular-nums">
+            <span className="px-3 py-1 rounded-full bg-[var(--lt-accent)] text-[#08090d]">{displayName}</span>
+            <span className="px-3 py-1 rounded-full bg-white/[0.07] text-[#c8cdd6]">{counts.cw} in progress</span>
+            <span className="px-3 py-1 rounded-full bg-white/[0.07] text-[#c8cdd6]">{counts.list} in My List</span>
           </div>
         </div>
         <p className="text-[#8b92a1] text-[12px] mb-4">
@@ -180,7 +185,7 @@ export function SettingsScreen({
                   setDone('Profile name saved.');
                 }
               }}
-              className="h-8 w-44 px-3 rounded-md bg-[var(--lt-bg-surface)] text-white text-[12px] ring-1 ring-white/10 focus:ring-2 focus:ring-[var(--lt-accent)] outline-none"
+              className="h-8 w-44 px-3.5 rounded-full bg-white/[0.07] text-white text-[12px] ring-1 ring-white/10 focus:ring-2 focus:ring-[var(--lt-accent)] outline-none"
             />
             <Button
               small

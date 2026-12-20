@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Chip, FadeBottom, Meta, Poster, Scrim, Spinner } from './components';
+import { Button, Chip, FadeBottom, MetaPills, Poster, Scrim, SectionTitle, Spinner } from './components';
 import { Focusable } from './focus';
 import { useBackHandler, useNav } from './nav';
 import { tmdbBackdrop, type Kind } from './types';
@@ -209,29 +209,29 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
           src={(info.backdrop ?? info.poster)!}
           alt={info.title}
           referrerPolicy="no-referrer"
-          className={`pointer-events-none absolute top-0 left-0 right-0 w-full h-[320px] object-cover object-top ${
+          className={`pointer-events-none absolute top-0 left-0 right-0 w-full h-[72vh] min-h-[330px] object-cover object-top ${
             !info.backdrop ? 'left-[52%] w-[48%] opacity-45' : ''
           }`}
         />
       ) : null}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 h-[320px]">
-        <FadeBottom height={150} />
+      <div className="pointer-events-none absolute top-0 left-0 right-0 h-[72vh] min-h-[330px]">
+        <FadeBottom height={220} />
       </div>
       <Scrim />
 
       <div className="relative z-10 h-full w-full overflow-y-auto no-scrollbar px-8 pt-5 pb-12">
-        <div className="mb-4">
+        <div className="mb-[13vh]">
           <Button small rowId="title-back" label="← Back" onPress={() => nav.back()} />
         </div>
 
-        <div className="max-w-[560px]">
-          <Meta item={{ kind, year: info.year, rating: info.rating }} />
-          <h1 className="font-display text-[clamp(1.45rem,2.5vw,2.3rem)] leading-[1.1] font-bold tracking-tight text-white mt-1.5 mb-1.5 text-balance line-clamp-2">
+        <div className="max-w-[580px]">
+          <MetaPills item={{ kind, year: info.year, rating: info.rating }} />
+          <h1 className="font-display text-[clamp(1.8rem,3.2vw,3rem)] leading-[1.04] font-extrabold tracking-tight text-white mt-2.5 mb-2 text-balance line-clamp-2 drop-shadow-[0_3px_14px_rgba(0,0,0,0.7)]">
             {info.title}
           </h1>
-          {info.extra ? <div className="text-[#8b92a1] text-[12px]">{info.extra}</div> : null}
+          {info.extra ? <div className="text-[#aab0bc] text-[12.5px] font-medium">{info.extra}</div> : null}
           {info.overview ? (
-            <p className="text-[#c8cdd6] text-[13px] leading-[1.55] mt-2.5 line-clamp-3">{info.overview}</p>
+            <p className="text-[#d4d8df] text-[13px] leading-[1.6] mt-2.5 line-clamp-3">{info.overview}</p>
           ) : null}
           <div className="flex flex-wrap items-center mt-4">
             <Button primary preferred rowId="title-actions" label={primaryLabel} onPress={onPrimary} />
@@ -251,7 +251,10 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
         </div>
 
         {kind === 'tv' ? (
-          <div className="mt-6">
+          <div className="mt-7">
+            <div className="mb-1.5">
+              <SectionTitle>Episodes</SectionTitle>
+            </div>
             <div className="flex overflow-x-auto no-scrollbar py-1">
               {seasons.map((item) => (
                 <Chip
@@ -282,8 +285,8 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                       {(f) => (
                         <>
                           <div
-                            className={`relative w-[186px] h-[105px] rounded-[7px] overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
-                              f ? 'ring-[2px] ring-white shadow-xl' : 'ring-1 ring-white/[0.08]'
+                            className={`relative w-[186px] h-[105px] rounded-xl overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
+                              f ? 'ring-[2px] ring-white shadow-[0_14px_32px_rgba(0,0,0,0.8),0_0_20px_rgba(229,184,105,0.2)]' : 'ring-1 ring-white/[0.08]'
                             }`}
                           >
                             {still ? (
@@ -301,7 +304,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                               </div>
                             )}
                             <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/85 to-transparent" />
-                            <div className="absolute left-2 bottom-1.5 text-[11px] font-semibold text-[var(--lt-accent)] tabular-nums">
+                            <div className="absolute left-2.5 bottom-2 text-[11px] font-bold text-[var(--lt-accent)] tabular-nums drop-shadow">
                               {current ? 'Resume' : `E${item.episode_number}`}
                               {item.runtime ? (
                                 <span className="text-white/70 font-normal"> · {item.runtime}m</span>
@@ -348,7 +351,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                   zone="row"
                   onPress={() => play(0, n, animeNames.get(n))}
                   grow={1.04}
-                  className="relative w-[132px] h-[72px] shrink-0 rounded-[7px] bg-[var(--lt-bg-surface)] p-2.5 ring-1 ring-white/[0.09] flex flex-col justify-start"
+                  className="relative w-[132px] h-[72px] shrink-0 rounded-xl bg-white/[0.05] p-3 ring-1 ring-white/[0.08] flex flex-col justify-start"
                   focusedClassName="!ring-2 !ring-white !bg-white/15"
                 >
                   {(f) => (
@@ -378,9 +381,9 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
 
         {(more.data?.length ?? 0) > 0 ? (
           <div className="mt-6">
-            <h3 className="font-display text-[14.5px] font-semibold text-white mb-1.5">
-              {kind === 'mal' ? 'Popular anime' : 'More like this'}
-            </h3>
+            <div className="mb-1.5">
+              <SectionTitle>{kind === 'mal' ? 'Popular anime' : 'More like this'}</SectionTitle>
+            </div>
             <div className="flex overflow-x-auto no-scrollbar py-2">
               {more.data!.map((item) => (
                 <Poster
@@ -398,7 +401,9 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
 
         {(cast.data?.length ?? 0) > 0 ? (
           <div className="mt-5">
-            <h3 className="font-display text-[14.5px] font-semibold text-white mb-1.5">Cast</h3>
+            <div className="mb-1.5">
+              <SectionTitle>Cast</SectionTitle>
+            </div>
             <div className="flex overflow-x-auto no-scrollbar py-2 gap-3">
               {cast.data!.map((item) => (
                 <Focusable

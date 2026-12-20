@@ -20,7 +20,7 @@ Options:
 - Runs `npm install`, `npm run lint`, and `npm run build` to produce the optimized web bundle (`dist/`).
 - Generates a lightweight native Android TV Gradle shell (`in.lauratv.tv`, Leanback launcher, standard Android mobile adaptive & legacy icons across `mdpi`–`xxxhdpi` using `assets/adaptive-icon.png` + `#0D0F12`, properly scaled `320x180`/`640x360` TV banners, hardware D-pad/Media key bridge, and popup/ad blocker) inside `C:\ltv`.
 - Automatically signs release builds using your existing `LAURATV_STORE_FILE`, `LAURATV_STORE_PASSWORD`, `LAURATV_KEY_ALIAS`, and `LAURATV_KEY_PASSWORD` properties from `~\.gradle\gradle.properties` (falls back to debug signing if omitted).
-- Copies the finished APK (~3–5 MB) to `dist-apk\LauraTV-TV-1.5.0-vc11-release.apk`.
+- Copies the finished APK (~3–5 MB) to `dist-apk\LauraTV-TV-1.6.0-vc12-release.apk`.
 
 ### Prerequisites
 - Node.js 18+
@@ -37,7 +37,7 @@ Then open a new PowerShell window and run `.\scripts\build-apk.ps1`.
 
 ```powershell
 adb connect <TV_IP>:5555
-adb install -r dist-apk\LauraTV-TV-1.5.0-vc11-release.apk
+adb install -r dist-apk\LauraTV-TV-1.6.0-vc12-release.apk
 ```
 
 ## 1.5.0 (versionCode 11)
@@ -45,3 +45,10 @@ adb install -r dist-apk\LauraTV-TV-1.5.0-vc11-release.apk
 - **Pointer speed:** now relative to the screen size, starts slow (a tap is a small nudge) and speeds up while an arrow is held. New choices: Slow, Normal (default), Fast. Old settings are converted once.
 - **Search:** movies, series and anime are mixed and ranked like the phone app and website, so exact matches (for example Loki) come first. New filters (All, Movies, Series, Anime), a Top result card, and popular titles before you type.
 - **Look:** rounder posters with a rating pill, year and type under titles, pill buttons and chips, gold accent bar on row titles.
+
+## 1.6.0 (versionCode 12)
+Cinematic redesign, Netflix-style with a JioHotstar-style hero:
+- **Home:** taller hero with a large title, Movie/Series pill, year and rating pills, 3-line description.
+- **Title page:** big backdrop, large title with pills, an "Episodes" section, rounder episode cards with a gold glow on focus, section titles with the gold bar.
+- **Player drawer:** now a floating sheet over the video with the title, a thicker progress bar with a knob, grouped buttons (playback / tracks / tools) and clearer section labels.
+- **Settings:** each setting is a rounded card, with profile and counts as pills in the header.
