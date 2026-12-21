@@ -105,6 +105,8 @@ export const Poster = React.memo(function Poster({
               <div className="text-[var(--lt-accent)] text-[10.5px] mt-0.5 px-0.5 truncate">
                 {item.resume.label}
               </div>
+            ) : item.badge ? (
+              <div className="text-[var(--lt-accent)] text-[10px] font-semibold mt-0.5 px-0.5 truncate">{item.badge}</div>
             ) : item.year ? (
               <div className="text-[#6b7280] text-[10px] mt-0.5 px-0.5 truncate tabular-nums">
                 {item.year} · {item.kind === 'movie' ? 'Movie' : item.kind === 'tv' ? 'Series' : 'Anime'}

@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { WatchlistItem } from '../../types/watchlist';
 
-const WATCHLIST_KEY = '@laura_tv_watchlist';
+import { syncHooks } from '../../features/sync/sync-hooks';
+
+export const WATCHLIST_KEY = '@laura_tv_watchlist';
 
 export async function getWatchlist(): Promise<WatchlistItem[]> {
   try {
@@ -21,6 +23,7 @@ export async function addToWatchlist(item: WatchlistItem): Promise<WatchlistItem
     if (!exists) {
       const updated = [item, ...current];
       await AsyncStorage.setItem(WATCHLIST_KEY, JSON.stringify(updated));
+      syncHooks.changed();
       return updated;
     }
     return current;
@@ -38,6 +41,7 @@ export async function removeFromWatchlist(
     const current = await getWatchlist();
     const updated = current.filter((i) => !(i.id === id && i.mediaType === mediaType));
     await AsyncStorage.setItem(WATCHLIST_KEY, JSON.stringify(updated));
+    syncHooks.deleted('list', `${mediaType}:${id}`);
     return updated;
   } catch (error) {
     console.warn('Failed to remove item from watchlist:', error);

@@ -2,6 +2,7 @@ import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ProviderId } from '../../types/provider';
 import { recordServerFailure } from './server-health';
+import { sendRemoteReport } from './remote-report';
 
 const KEY = '@laura_tv:issue_reports_v1';
 const MAX_REPORTS = 40;
@@ -59,6 +60,7 @@ export async function submitStreamReport(
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     createdAt: Date.now(),
   };
+  void sendRemoteReport(entry);
   reports = [item, ...reports].slice(0, MAX_REPORTS);
   listeners.forEach((l) => l());
   if (entry.reason === 'wont_load' || entry.reason === 'buffering') {

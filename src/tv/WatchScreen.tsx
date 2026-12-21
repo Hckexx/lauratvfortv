@@ -2,6 +2,7 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Chip } from './components';
 import { claimMenuKey, setSpatialNavigationPaused, useTvCursor } from './focus';
+import { orderByHealth, reportServer } from '../features/player/shared-health';
 import { useRemoteKeys } from './keys';
 import { nativeTap } from './native-input';
 import { useBackHandler, useNav, type Route } from './nav';
@@ -69,7 +70,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
     const all = applyProviderConfig(kind === 'mal' ? animeProviders : providers, remote);
     const tvSafe = all.filter((p) => p.id !== 'vidbolt');
     const base = tvSafe.length ? tvSafe : all;
-    return sortProvidersByHealth(base, health);
+    return orderByHealth(sortProvidersByHealth(base, health));
   }, [kind, remote, health]);
 
   const [activeId, setActiveId] = React.useState<ProviderId>(serverList[0].id);
@@ -470,6 +471,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
   const handleLoadError = React.useCallback(
     (reason: string) => {
       recordServerFailure(activeId);
+      reportServer(activeId, false);
       if (prefs.autoFailover) {
         const fallback = serverList.find(
           (p) => p.id !== activeId && !triedServersRef.current.has(p.id),
@@ -657,6 +659,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
           onLoad={() => {
             const elapsed = Date.now() - loadStartRef.current;
             recordServerSuccess(activeId, elapsed);
+            reportServer(activeId, true, elapsed);
             setLoaded(true);
             void persistRef.current();
           }}

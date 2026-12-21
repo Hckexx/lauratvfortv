@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { providers } from '../../services/media-api/providers';
 import type { ContinueWatchingRecord } from './types';
+import { syncHooks } from '../sync/sync-hooks';
 
 export const CONTINUE_WATCHING_KEY = '@laura_tv_continue_watching_v1';
 
@@ -76,6 +77,7 @@ export async function upsertContinueWatching(record: ContinueWatchingRecord) {
       ),
     ].slice(0, 30);
     await AsyncStorage.setItem(CONTINUE_WATCHING_KEY, JSON.stringify(updated));
+    syncHooks.changed();
     return updated;
   } catch (error) {
     console.warn('Failed to update Continue Watching history:', error);
@@ -90,6 +92,7 @@ export async function removeContinueWatching(mediaId: number, mediaType: 'movie'
       (item) => !(item.mediaId === mediaId && item.mediaType === mediaType),
     );
     await AsyncStorage.setItem(CONTINUE_WATCHING_KEY, JSON.stringify(updated));
+    syncHooks.deleted('cw', `${mediaType}:${mediaId}`);
     return updated;
   } catch (error) {
     console.warn('Failed to remove Continue Watching history:', error);

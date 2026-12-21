@@ -31,6 +31,15 @@ import {
 } from '../theme/preferences';
 import { setDisplayName, useDisplayName } from '../features/profile/display-name';
 import { useInbox } from '../features/inbox/inbox-store';
+import {
+  cleanSyncCode,
+  createSyncCode,
+  formatSyncCode,
+  joinSyncCode,
+  leaveSync,
+  syncNow,
+  useSync,
+} from '../features/sync/sync-service';
 
 function Row({
   label,
@@ -74,6 +83,21 @@ export function SettingsScreen({
   const displayName = useDisplayName();
   const inbox = useInbox();
   const cursor = useTvCursor();
+  const sync = useSync();
+  const [syncInput, setSyncInput] = React.useState('');
+  const [syncBusy, setSyncBusy] = React.useState(false);
+  const [syncError, setSyncError] = React.useState('');
+  const runSync = async (fn: () => Promise<unknown>) => {
+    setSyncBusy(true);
+    setSyncError('');
+    try {
+      await fn();
+    } catch (e) {
+      setSyncError(e instanceof Error ? e.message : 'Something went wrong.');
+    } finally {
+      setSyncBusy(false);
+    }
+  };
 
   const [nameInput, setNameInput] = React.useState(displayName);
   const [counts, setCounts] = React.useState({ cw: 0, list: 0 });
@@ -169,6 +193,40 @@ export function SettingsScreen({
               onPress={() => void saveThemePreset(preset)}
             />
           ))}
+        </Row>
+
+        <Row
+          label="Sync with phone and website"
+          hint={
+            sync.code
+              ? `Code ${formatSyncCode(sync.code)} · ${
+                  sync.status === 'syncing' ? 'syncing…' : sync.status === 'error' ? sync.message : 'Continue watching and My List are shared.'
+                }`
+              : syncError || 'Enter the code from your phone (Profile → Sync), or create one here. No account needed.'
+          }
+        >
+          {sync.code ? (
+            <div className="flex items-center">
+              <Button small rowId="set-sync" label="Sync now" onPress={() => void runSync(syncNow)} />
+              <Button small rowId="set-sync" label="Stop" onPress={() => void runSync(leaveSync)} />
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={syncInput}
+                maxLength={14}
+                placeholder="XXXX-XXXX-XXXX"
+                onChange={(e) => setSyncInput(cleanSyncCode(e.target.value).slice(0, 12))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && syncInput.length === 12) void runSync(() => joinSyncCode(syncInput));
+                }}
+                className="h-8 w-40 px-3.5 rounded-full bg-white/[0.07] text-white text-[12px] tracking-wider ring-1 ring-white/10 focus:ring-2 focus:ring-[var(--lt-accent)] outline-none"
+              />
+              <Button small rowId="set-sync" label={syncBusy ? 'Linking…' : 'Link'} onPress={() => void runSync(() => joinSyncCode(syncInput))} />
+              <Button small rowId="set-sync" label="Create code" onPress={() => void runSync(createSyncCode)} />
+            </div>
+          )}
         </Row>
 
         <Row label="Device profile name" hint="Display name for this TV.">

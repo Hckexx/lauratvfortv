@@ -136,17 +136,17 @@ function Rail({
         }}
         className={`absolute top-0 left-0 bottom-0 flex flex-col pt-5 px-2 border-r border-white/[0.06] transition-[width,background-color] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           expanded
-            ? 'w-[172px] bg-[var(--lt-bg-surface)]/95 backdrop-blur-md shadow-[16px_0_40px_rgba(0,0,0,0.72)]'
+            ? 'w-[184px] bg-gradient-to-r from-[#0c0e14] via-[#0c0e14]/97 to-[#0c0e14]/88 backdrop-blur-md shadow-[18px_0_44px_rgba(0,0,0,0.75)]'
             : 'w-[56px] bg-[var(--lt-bg-base)]/95'
         }`}
       >
         <div className="h-8 flex items-center px-2 mb-4 overflow-hidden">
           {expanded ? (
-            <span className="font-display text-white text-[17px] font-extrabold tracking-tight whitespace-nowrap">
+            <span className="font-display text-white text-[18px] font-extrabold tracking-tight whitespace-nowrap">
               Laura<span className="text-[var(--lt-accent)]">TV</span>
             </span>
           ) : (
-            <span className="font-display text-[17px] font-extrabold tracking-tight text-[var(--lt-accent)] mx-auto">
+            <span className="mx-auto flex items-center justify-center w-7 h-7 rounded-lg bg-[var(--lt-accent)] font-display text-[15px] font-extrabold text-[#08090d]">
               L
             </span>
           )}
@@ -163,13 +163,16 @@ function Rail({
                 preferred={active}
                 onPress={() => onTab(t.id)}
                 grow={1.02}
-                className={`w-full h-9 rounded-md px-2.5 flex items-center gap-3 transition-colors duration-150 ${
+                className={`relative w-full h-10 rounded-xl px-2.5 flex items-center gap-3 transition-colors duration-150 ${
                   active ? 'bg-white/[0.09] text-white' : 'bg-transparent text-[#8b92a1]'
                 }`}
-                focusedClassName="!bg-[var(--lt-accent)] !text-[#08090d]"
+                focusedClassName="!bg-[var(--lt-accent)] !text-[#08090d] shadow-[0_6px_18px_rgba(0,0,0,0.5)]"
               >
                 {(f) => (
                   <>
+                    {active && !f ? (
+                      <span aria-hidden="true" className="absolute -left-2 top-2.5 bottom-2.5 w-[3px] rounded-full bg-[var(--lt-accent)]" />
+                    ) : null}
                     <span className={f ? 'text-[#08090d]' : active ? 'text-[var(--lt-accent)]' : 'text-[#8b92a1]'}>
                       {t.icon}
                     </span>
@@ -194,7 +197,7 @@ function Rail({
             zone="rail"
             onPress={onOpenInbox}
             grow={1.02}
-            className="w-full h-9 rounded-md px-2.5 flex items-center gap-3 bg-transparent text-[#8b92a1] transition-colors duration-150"
+            className="w-full h-10 rounded-xl px-2.5 flex items-center gap-3 bg-transparent text-[#8b92a1] transition-colors duration-150"
             focusedClassName="!bg-[var(--lt-accent)] !text-[#08090d]"
           >
             {(f) => (

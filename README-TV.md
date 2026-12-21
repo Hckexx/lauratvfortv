@@ -20,7 +20,7 @@ Options:
 - Runs `npm install`, `npm run lint`, and `npm run build` to produce the optimized web bundle (`dist/`).
 - Generates a lightweight native Android TV Gradle shell (`in.lauratv.tv`, Leanback launcher, standard Android mobile adaptive & legacy icons across `mdpi`–`xxxhdpi` using `assets/adaptive-icon.png` + `#0D0F12`, properly scaled `320x180`/`640x360` TV banners, hardware D-pad/Media key bridge, and popup/ad blocker) inside `C:\ltv`.
 - Automatically signs release builds using your existing `LAURATV_STORE_FILE`, `LAURATV_STORE_PASSWORD`, `LAURATV_KEY_ALIAS`, and `LAURATV_KEY_PASSWORD` properties from `~\.gradle\gradle.properties` (falls back to debug signing if omitted).
-- Copies the finished APK (~3–5 MB) to `dist-apk\LauraTV-TV-1.6.0-vc12-release.apk`.
+- Copies the finished APK (~3–5 MB) to `dist-apk\LauraTV-TV-1.7.0-vc13-release.apk`.
 
 ### Prerequisites
 - Node.js 18+
@@ -37,7 +37,7 @@ Then open a new PowerShell window and run `.\scripts\build-apk.ps1`.
 
 ```powershell
 adb connect <TV_IP>:5555
-adb install -r dist-apk\LauraTV-TV-1.6.0-vc12-release.apk
+adb install -r dist-apk\LauraTV-TV-1.7.0-vc13-release.apk
 ```
 
 ## 1.5.0 (versionCode 11)
@@ -52,3 +52,10 @@ Cinematic redesign, Netflix-style with a JioHotstar-style hero:
 - **Title page:** big backdrop, large title with pills, an "Episodes" section, rounder episode cards with a gold glow on focus, section titles with the gold bar.
 - **Player drawer:** now a floating sheet over the video with the title, a thicker progress bar with a knob, grouped buttons (playback / tracks / tools) and clearer section labels.
 - **Settings:** each setting is a rounded card, with profile and counts as pills in the header.
+
+## 1.7.0 (versionCode 13)
+- **Sync:** Settings → *Sync with phone and website*. Enter the code from your phone (Profile → Sync) or create one here. Continue Watching and My List are then shared. Run `supabase/migration_010_sync_and_health.sql` (in the LauraAdmin repo) first.
+- **Shared server health:** the TV reports which servers load or fail and moves servers that are failing for several people to the end of the list.
+- **Report:** the player's *Report* now also reaches LauraAdmin → Reports.
+- **New episodes row** on Home for shows in My List / Continue Watching.
+- **Left menu** redesign and an **auto-rotating hero** with dots on Home.

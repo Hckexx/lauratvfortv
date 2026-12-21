@@ -224,19 +224,38 @@ function PosterRow({
 /**
  * Dual-layer GPU crossfading Hero banner scaled for medium TV viewport proportions.
  */
-export function Hero({ bus, initial }: { bus: Bus; initial: TvItem | null }) {
+export function Hero({ bus, initial, pool = [], rotate = false }: { bus: Bus; initial: TvItem | null; pool?: TvItem[]; rotate?: boolean }) {
   const nav = useNav();
   const [item, setItem] = React.useState<TvItem | null>(null);
   const [prevBg, setPrevBg] = React.useState<string | null>(null);
   const [currBg, setCurrBg] = React.useState<string | null>(null);
   const [currReady, setCurrReady] = React.useState(true);
 
+  const lastFocusAt = React.useRef(0);
+  const poolIdx = React.useRef(0);
   React.useEffect(() => {
-    bus.listeners.add(setItem);
+    const onItem = (it: TvItem) => {
+      lastFocusAt.current = Date.now();
+      setItem(it);
+    };
+    bus.listeners.add(onItem);
     return () => {
-      bus.listeners.delete(setItem);
+      bus.listeners.delete(onItem);
     };
   }, [bus]);
+
+  // Nobody is browsing the rows (just opened, or focus is on the menu / hero buttons): cycle the featured titles.
+  React.useEffect(() => {
+    if (!rotate || pool.length < 2) return;
+    const t = setInterval(() => {
+      if (Date.now() - lastFocusAt.current < 9000) return;
+      const a = document.activeElement as HTMLElement | null;
+      if (a?.closest('[data-zone="row"]')) return;
+      poolIdx.current = (poolIdx.current + 1) % pool.length;
+      setItem(pool[poolIdx.current]);
+    }, 8000);
+    return () => clearInterval(t);
+  }, [rotate, pool]);
 
   const shown = item ?? initial;
   const nextBg = shown?.backdrop ?? shown?.poster ?? null;
@@ -297,6 +316,19 @@ export function Hero({ bus, initial }: { bus: Bus; initial: TvItem | null }) {
 
       <Scrim />
       <FadeBottom height={170} />
+
+      {rotate && pool.length > 1 ? (
+        <div className="absolute right-7 bottom-5 z-10 flex items-center gap-1.5" aria-hidden="true">
+          {pool.map((p) => (
+            <span
+              key={p.key}
+              className={`h-[4px] rounded-full transition-all duration-300 ${
+                shown?.key === p.key ? 'w-5 bg-[var(--lt-accent)]' : 'w-[4px] bg-white/35'
+              }`}
+            />
+          ))}
+        </div>
+      ) : null}
 
       {shown ? (
         <div className="absolute left-7 bottom-5 max-w-[540px] z-10">
@@ -375,10 +407,17 @@ export function RowsScreen({
   const defaultRow = rows.find((r) => (loaded[r.id]?.length ?? 0) > 0)?.id;
   const firstItem = defaultRow ? loaded[defaultRow][0] : null;
   const highlightedRow = activeRowId ?? defaultRow ?? null;
+  const heroPool = React.useMemo(() => {
+    for (const row of rows) {
+      const withArt = (loaded[row.id] ?? []).filter((i) => i.backdrop);
+      if (withArt.length >= 2) return withArt.slice(0, 6);
+    }
+    return [];
+  }, [rows, loaded]);
 
   return (
     <div className="flex flex-col h-full w-full bg-[var(--lt-bg-base)] overflow-hidden">
-      <Hero bus={bus} initial={firstItem} />
+      <Hero bus={bus} initial={firstItem} pool={heroPool} rotate={active} />
       <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
         {rows.map((row) => (
           <PosterRow

@@ -17,6 +17,8 @@ export type TvItem = {
   overview?: string;
   rating?: number;
   year?: string;
+  /** Small accent line under the title, e.g. "S2 E5 · 2 days ago" on the New episodes row. */
+  badge?: string;
   /** Continue Watching extras */
   resume?: { season?: number; episode?: number; label: string; percent?: number };
 };

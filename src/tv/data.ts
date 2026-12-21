@@ -17,6 +17,7 @@ import { getWatchlist } from '../services/storage/watchlist';
 import { dedupe, fromAnime, fromMedia, fromRecord, type TvItem } from './types';
 import { getPosterUrl, getProfileUrl } from '../services/media-api/helpers';
 import type { MediaItem } from '../types/media';
+import { loadNewEpisodes, type NewEpCandidate } from '../features/watch/new-episodes';
 
 const THIRTY_MIN = 1000 * 60 * 30;
 
@@ -124,9 +125,29 @@ export const listRow: RowDef = {
     })),
 };
 
+/** Shows you follow (Continue Watching and My List) that aired a new episode in the last two weeks. */
+export const newEpisodesRow: RowDef = {
+  id: 'new-eps',
+  title: 'New episodes',
+  volatile: true,
+  load: async () => {
+    const [cw, list] = await Promise.all([getContinueWatching(), getWatchlist()]);
+    const follow: NewEpCandidate[] = [
+      ...cw.filter((r) => r.mediaType === 'tv').map((r) => ({ id: r.mediaId, title: r.title, posterPath: r.posterPath, seenSeason: r.season, seenEpisode: r.episode })),
+      ...list.filter((w) => w.mediaType === 'tv').map((w) => ({ id: w.id, title: w.title, posterPath: w.posterPath ?? null })),
+    ];
+    const eps = await loadNewEpisodes(follow, fetchTVDetails);
+    return eps.map((ep): TvItem => {
+      const f = follow.find((x) => x.id === ep.id);
+      return { key: `tv:${ep.id}`, kind: 'tv', id: ep.id, title: f?.title ?? 'New episode', poster: getPosterUrl(f?.posterPath ?? null), backdrop: null, badge: ep.label };
+    });
+  },
+};
+
 // Home combines core trending rows + mobile curated mood categories
 export const HOME_ROWS: RowDef[] = [
   continueRow,
+  newEpisodesRow,
   { id: 'trend-movies', title: 'Trending movies', load: async () => media(await fetchTrendingMovies(), 'movie') },
   { id: 'trend-tv', title: 'Trending series', load: async () => media(await fetchTrendingTVShows(), 'tv') },
   { id: 'airing-anime', title: 'Anime airing now', load: animeList('airing') },
