@@ -69,7 +69,7 @@ async function ensureLoaded() {
     const raw = await AsyncStorage.getItem(STATE_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Partial<Stored>;
-      stored = { tombstones: {}, ...p, tombstones: p.tombstones && typeof p.tombstones === 'object' ? p.tombstones : {} };
+      stored = { ...p, tombstones: p.tombstones && typeof p.tombstones === 'object' ? p.tombstones : {} };
     }
   } catch {
     // start fresh
