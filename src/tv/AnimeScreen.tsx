@@ -94,7 +94,7 @@ export function AnimeScreen({ active }: { active: boolean }) {
             {scheduleQ.isLoading ? (
               <div className="flex flex-wrap gap-3">
                 {Array.from({ length: 12 }).map((_, i) => (
-                  <div key={i} className="w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[7px] bg-white/[0.04] animate-pulse" />
+                  <div key={i} className="w-[128px] xl:w-[140px] h-[192px] xl:h-[210px] rounded-[7px] bg-white/[0.04] animate-pulse" />
                 ))}
               </div>
             ) : (scheduleQ.data?.length ?? 0) > 0 ? (
@@ -141,7 +141,7 @@ export function AnimeScreen({ active }: { active: boolean }) {
             {seasonQ.isLoading ? (
               <div className="flex flex-wrap gap-3">
                 {Array.from({ length: 12 }).map((_, i) => (
-                  <div key={i} className="w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[7px] bg-white/[0.04] animate-pulse" />
+                  <div key={i} className="w-[128px] xl:w-[140px] h-[192px] xl:h-[210px] rounded-[7px] bg-white/[0.04] animate-pulse" />
                 ))}
               </div>
             ) : (seasonQ.data?.length ?? 0) > 0 ? (

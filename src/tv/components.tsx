@@ -26,7 +26,7 @@ export const Poster = React.memo(function Poster({
   const [imgFailed, setImgFailed] = React.useState(false);
 
   return (
-    <div className="relative shrink-0 mr-3 w-[114px] xl:w-[124px] group">
+    <div className="relative shrink-0 mr-3 w-[128px] xl:w-[140px] group">
       <Focusable
         scope={scope}
         fid={fid}
@@ -37,12 +37,12 @@ export const Poster = React.memo(function Poster({
         onPress={() => onPress(item)}
         onLongPress={onLongPress ? () => onLongPress(item) : undefined}
         grow={1.06}
-        className="w-[114px] xl:w-[124px] bg-transparent border-0 p-0 block"
+        className="w-[128px] xl:w-[140px] bg-transparent border-0 p-0 block"
       >
         {(f) => (
           <>
             <div
-              className={`relative w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[11px] overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
+              className={`relative w-[128px] xl:w-[140px] h-[192px] xl:h-[210px] rounded-[11px] overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
                 f
                   ? 'ring-[2px] ring-white shadow-[0_14px_32px_rgba(0,0,0,0.85),0_0_22px_var(--lt-accent-muted)]'
                   : 'ring-1 ring-white/[0.08]'

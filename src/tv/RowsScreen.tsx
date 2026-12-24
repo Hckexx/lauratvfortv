@@ -117,7 +117,7 @@ function PosterRow({
           {Array.from({ length: 10 }).map((_, i) => (
             <div
               key={i}
-              className="w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[11px] bg-white/[0.04] shrink-0 mr-3 animate-pulse"
+              className="w-[128px] xl:w-[140px] h-[192px] xl:h-[210px] rounded-[11px] bg-white/[0.04] shrink-0 mr-3 animate-pulse"
             />
           ))}
         </div>
@@ -160,7 +160,7 @@ function PosterRow({
             }`}
           />
           <h3
-            className={`font-display text-[14.5px] font-semibold tracking-tight m-0 transition-colors duration-150 ${
+            className={`font-display text-[16.5px] font-bold tracking-tight m-0 transition-colors duration-150 ${
               isActiveRow ? 'text-white' : 'text-[#8b92a1]'
             }`}
           >
@@ -290,7 +290,7 @@ export function Hero({ bus, initial, pool = [], rotate = false }: { bus: Bus; in
   };
 
   return (
-    <div className="relative h-[54vh] min-h-[250px] max-h-[430px] shrink-0 bg-[#0b0d13] overflow-hidden">
+    <div className="relative h-[50vh] min-h-[240px] max-h-[400px] shrink-0 bg-[#0b0d13] overflow-hidden">
       {prevBg ? (
         <img
           src={prevBg}
@@ -333,7 +333,7 @@ export function Hero({ bus, initial, pool = [], rotate = false }: { bus: Bus; in
       {shown ? (
         <div className="absolute left-7 bottom-5 max-w-[540px] z-10">
           <MetaPills item={shown} />
-          <h1 className="font-display text-[clamp(1.7rem,3.1vw,2.9rem)] leading-[1.04] font-extrabold tracking-tight text-white mt-2.5 mb-2 text-balance line-clamp-2 drop-shadow-[0_3px_14px_rgba(0,0,0,0.7)]">
+          <h1 className="font-display text-[clamp(1.9rem,3.5vw,3.3rem)] leading-[1.04] font-extrabold tracking-tight text-white mt-2.5 mb-2 text-balance line-clamp-2 drop-shadow-[0_3px_14px_rgba(0,0,0,0.7)]">
             {shown.title}
           </h1>
           {shown.resume ? (
@@ -349,14 +349,12 @@ export function Hero({ bus, initial, pool = [], rotate = false }: { bus: Bus; in
           <div className="flex items-center mt-3.5">
             <Button
               primary
-              small
               rowId="hero-actions"
               zone="hero"
               label={shown.resume ? '▶  Resume' : shown.kind === 'movie' ? '▶  Watch Now' : '▶  Watch'}
               onPress={openWatch}
             />
             <Button
-              small
               rowId="hero-actions"
               zone="hero"
               label="More Info"
