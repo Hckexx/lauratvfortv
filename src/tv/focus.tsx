@@ -159,6 +159,24 @@ function moveSpatialFocus(dir: 'left' | 'right' | 'up' | 'down'): boolean {
   }
 
   if (!best) return false;
+
+  // Rule 1: moving up or down into a different row always lands on that row's first item
+  // (or its marked entry item, such as the selected season), never on whatever sits closest sideways.
+  // Grids and on-screen keyboards keep the column instead, because there the column is the point.
+  if (dir === 'up' || dir === 'down') {
+    const b: HTMLElement = best;
+    const row = b.dataset.rowId;
+    const zone = b.dataset.zone;
+    if (row && row !== curRow && zone !== 'grid' && zone !== 'modal' && zone !== 'rail' && !row.startsWith('kbd')) {
+      const inRow = candidates.filter((c) => c.dataset.rowId === row);
+      best = inRow.find((c) => c.dataset.entry === 'true') ?? inRow[0] ?? best;
+    }
+  }
+  // Rule 2: Left from the first item of a row goes to the first tab, not the nearest one.
+  if (dir === 'left' && (best as HTMLElement).dataset.zone === 'rail') {
+    best = candidates.find((c) => c.dataset.zone === 'rail') ?? best;
+  }
+
   best.focus({ preventScroll: true });
   best.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   return true;
@@ -389,6 +407,7 @@ export function Focusable({
   zone,
   activeTab,
   preferred,
+  entry,
   className = '',
   focusedClassName = '',
   grow = 1.04,
@@ -404,6 +423,8 @@ export function Focusable({
   zone?: 'rail' | 'hero' | 'row' | 'grid' | 'modal';
   activeTab?: boolean;
   preferred?: boolean;
+  /** When D-pad focus enters this row from above or below, land here instead of on the first item. */
+  entry?: boolean;
   className?: string;
   focusedClassName?: string;
   grow?: number;
@@ -470,6 +491,7 @@ export function Focusable({
       data-zone={zone}
       data-active-tab={activeTab ? 'true' : undefined}
       data-preferred={preferred ? 'true' : undefined}
+      data-entry={entry ? 'true' : undefined}
       onClick={handleClick}
       onFocus={handleFocus}
       onBlur={handleBlur}

@@ -2,7 +2,7 @@ import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from './colors';
 
-export type ThemePreset = 'amber' | 'crimson' | 'ocean';
+export type ThemePreset = 'amber' | 'crimson' | 'ocean' | 'violet' | 'emerald';
 
 export const THEME_PRESETS: Record<
   ThemePreset,
@@ -36,6 +36,26 @@ export const THEME_PRESETS: Record<
     background: '#0f0b0e',
     surface: '#191218',
     raised: '#221821',
+  },
+  violet: {
+    label: 'Violet',
+    accent: '#a78bfa',
+    accentHover: '#c4b5fd',
+    muted: 'rgba(167, 139, 250, 0.16)',
+    border: 'rgba(167, 139, 250, 0.38)',
+    background: '#0c0b12',
+    surface: '#15131f',
+    raised: '#1e1b2b',
+  },
+  emerald: {
+    label: 'Emerald',
+    accent: '#34d399',
+    accentHover: '#6ee7b7',
+    muted: 'rgba(52, 211, 153, 0.16)',
+    border: 'rgba(52, 211, 153, 0.38)',
+    background: '#0a0f0d',
+    surface: '#111a17',
+    raised: '#18241f',
   },
   ocean: {
     label: 'Arctic',

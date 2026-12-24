@@ -262,6 +262,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                   rowId="title-seasons"
                   label={item.season_number === 0 ? 'Specials' : `Season ${item.season_number}`}
                   selected={item.season_number === season}
+                  entry={item.season_number === season}
                   onPress={() => setSeason(item.season_number)}
                 />
               ))}
@@ -270,14 +271,23 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
               <div className="text-[#8b92a1] text-[12.5px] mt-2.5">Loading episodes…</div>
             ) : (
               <div className="flex overflow-x-auto no-scrollbar py-2.5 gap-3">
-                {episodes.map((item) => {
+                {episodes.map((item, idx) => {
                   const still = getStillUrl(item.still_path);
-                  const current = record?.season === season && record?.episode === item.episode_number;
+                  const inRecordSeason = record?.season === season && record?.episode !== undefined;
+                  const current = inRecordSeason && record?.episode === item.episode_number;
+                  // Episodes before the one you are on count as watched.
+                  const watched = inRecordSeason && item.episode_number < (record?.episode ?? 0);
+                  const isEntry = inRecordSeason ? current : idx === 0;
+                  const pct =
+                    current && record?.durationSeconds && record.positionSeconds
+                      ? Math.min(100, Math.max(0, (record.positionSeconds / record.durationSeconds) * 100))
+                      : 0;
                   return (
                     <Focusable
                       key={item.id}
                       rowId="title-episodes"
                       zone="row"
+                      entry={isEntry}
                       onPress={() => play(season, item.episode_number, item.name)}
                       grow={1.04}
                       className="w-[186px] shrink-0 bg-transparent border-0 p-0"
@@ -286,7 +296,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                         <>
                           <div
                             className={`relative w-[186px] h-[105px] rounded-xl overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
-                              f ? 'ring-[2px] ring-white shadow-[0_14px_32px_rgba(0,0,0,0.8),0_0_20px_rgba(229,184,105,0.2)]' : 'ring-1 ring-white/[0.08]'
+                              f ? 'ring-[2px] ring-white shadow-[0_14px_32px_rgba(0,0,0,0.8),0_0_20px_var(--lt-accent-muted)]' : 'ring-1 ring-white/[0.08]'
                             }`}
                           >
                             {still ? (
@@ -304,6 +314,16 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                               </div>
                             )}
                             <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/85 to-transparent" />
+                            {watched ? (
+                              <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-[11px] font-bold text-[var(--lt-accent)] ring-1 ring-white/20">
+                                ✓
+                              </span>
+                            ) : null}
+                            {pct > 0 ? (
+                              <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/20">
+                                <div className="h-full bg-[var(--lt-accent)]" style={{ width: `${pct}%` }} />
+                              </div>
+                            ) : null}
                             <div className="absolute left-2.5 bottom-2 text-[11px] font-bold text-[var(--lt-accent)] tabular-nums drop-shadow">
                               {current ? 'Resume' : `E${item.episode_number}`}
                               {item.runtime ? (
@@ -338,6 +358,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                     rowId="title-anime-ranges"
                     label={`${i * RANGE + 1}–${Math.min(animeCount, (i + 1) * RANGE)}`}
                     selected={i === range}
+                    entry={i === range}
                     onPress={() => setRange(i)}
                   />
                 ))}
@@ -349,6 +370,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
                   key={n}
                   rowId="title-anime-eps"
                   zone="row"
+                  entry={record?.episode === n}
                   onPress={() => play(0, n, animeNames.get(n))}
                   grow={1.04}
                   className="relative w-[132px] h-[72px] shrink-0 rounded-xl bg-white/[0.05] p-3 ring-1 ring-white/[0.08] flex flex-col justify-start"

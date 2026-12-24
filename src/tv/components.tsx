@@ -44,7 +44,7 @@ export const Poster = React.memo(function Poster({
             <div
               className={`relative w-[114px] xl:w-[124px] h-[171px] xl:h-[186px] rounded-[11px] overflow-hidden bg-[var(--lt-bg-surface)] transition-all duration-150 ${
                 f
-                  ? 'ring-[2px] ring-white shadow-[0_14px_32px_rgba(0,0,0,0.85),0_0_22px_rgba(229,184,105,0.22)]'
+                  ? 'ring-[2px] ring-white shadow-[0_14px_32px_rgba(0,0,0,0.85),0_0_22px_var(--lt-accent-muted)]'
                   : 'ring-1 ring-white/[0.08]'
               }`}
             >
@@ -143,11 +143,13 @@ export function Button({
   small,
   rowId,
   zone,
+  entry,
 }: {
   label: string;
   onPress: () => void;
   primary?: boolean;
   preferred?: boolean;
+  entry?: boolean;
   onFocus?: () => void;
   small?: boolean;
   rowId?: string;
@@ -158,6 +160,7 @@ export function Button({
       onPress={onPress}
       onFocus={onFocus}
       preferred={preferred}
+      entry={entry}
       rowId={rowId}
       zone={zone}
       grow={1.03}
@@ -191,6 +194,7 @@ export function Chip({
   rowId,
   zone,
   tone,
+  entry,
 }: {
   label: string;
   sublabel?: string;
@@ -201,6 +205,7 @@ export function Chip({
   rowId?: string;
   zone?: 'rail' | 'hero' | 'row' | 'grid' | 'modal';
   tone?: 'fast' | 'good' | 'slow' | 'unstable' | 'unknown';
+  entry?: boolean;
 }) {
   const toneClass =
     tone === 'fast'
@@ -216,6 +221,7 @@ export function Chip({
       onPress={onPress}
       onFocus={onFocus}
       preferred={preferred}
+      entry={entry}
       rowId={rowId}
       zone={zone}
       grow={1.03}
