@@ -183,7 +183,7 @@ export function SettingsScreen({
           label="Appearance theme"
           hint="Instant accent and surface preset."
         >
-          {(['amber', 'crimson', 'ocean'] as ThemePreset[]).map((preset) => (
+          {(['amber', 'crimson', 'ocean', 'violet', 'emerald'] as ThemePreset[]).map((preset) => (
             <Chip
               key={preset}
               rowId="set-theme"
