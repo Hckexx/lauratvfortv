@@ -20,6 +20,7 @@ export type PlaybackPrefs = {
   /** 2 = speeds are now relative to the screen width (old pixel speeds were far too fast) */
   cursorSpeedV?: number;
   screensaverMinutes: ScreensaverIdleMinutes;
+  introChime: boolean;
 };
 
 export const SUBTITLE_LANGUAGES: { id: SubtitleLang; label: string }[] = [
@@ -40,6 +41,7 @@ const DEFAULT_PREFS: PlaybackPrefs = {
   cursorSpeed: 'normal',
   cursorSpeedV: 2,
   screensaverMinutes: 3,
+  introChime: true,
 };
 
 let prefs: PlaybackPrefs = DEFAULT_PREFS;

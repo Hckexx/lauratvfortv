@@ -4,6 +4,7 @@ import { Button, Chip } from './components';
 import { useTvCursor } from './focus';
 import { hasNativeKeys, setKeyDiagnostics, subscribeRawKeys } from './keys';
 import { installedVersion, fetchLatestTvRelease, type TvRelease } from './update';
+import { playIntroChime } from './LaunchSplash';
 import { setAdblockEnabled, useAdblockEnabled } from '../features/player/adblock-pref';
 import { setAnimeAudio, useAnimeAudio } from '../features/player/audio-pref';
 import {
@@ -21,8 +22,9 @@ import {
 import { clearStreamReports, useStreamReports } from '../features/player/report-store';
 import { providers } from '../services/media-api/providers';
 import { clearSearchHistory } from '../features/search/search-history';
-import { CONTINUE_WATCHING_KEY, getContinueWatching } from '../features/progress/storage';
-import { getWatchlist } from '../services/storage/watchlist';
+import { continueWatchingKey, getContinueWatching } from '../features/progress/storage';
+import { getWatchlist, watchlistKey } from '../services/storage/watchlist';
+import { useProfiles } from '../features/profile/profiles';
 import {
   saveThemePreset,
   THEME_PRESETS,
@@ -84,6 +86,7 @@ export function SettingsScreen({
   const inbox = useInbox();
   const cursor = useTvCursor();
   const sync = useSync();
+  const { profiles, active: activeProfile, switchProfile, renameProfile } = useProfiles();
   const [syncInput, setSyncInput] = React.useState('');
   const [syncBusy, setSyncBusy] = React.useState(false);
   const [syncError, setSyncError] = React.useState('');
@@ -99,6 +102,7 @@ export function SettingsScreen({
     }
   };
 
+  const [profileNameInput, setProfileNameInput] = React.useState(activeProfile.name);
   const [nameInput, setNameInput] = React.useState(displayName);
   const [counts, setCounts] = React.useState({ cw: 0, list: 0 });
   const [confirm, setConfirm] = React.useState<'continue' | 'list' | 'search' | null>(null);
@@ -106,6 +110,10 @@ export function SettingsScreen({
   const [update, setUpdate] = React.useState<TvRelease | null | 'none' | 'checking'>(null);
   const [testing, setTesting] = React.useState(false);
   const [lastKey, setLastKey] = React.useState('');
+
+  React.useEffect(() => {
+    setProfileNameInput(activeProfile.name);
+  }, [activeProfile.id, activeProfile.name]);
 
   React.useEffect(() => {
     setNameInput(displayName);
@@ -138,7 +146,7 @@ export function SettingsScreen({
     if (what === 'search') {
       clearSearchHistory();
     } else {
-      await AsyncStorage.removeItem(what === 'continue' ? CONTINUE_WATCHING_KEY : '@laura_tv_watchlist');
+      await AsyncStorage.removeItem(what === 'continue' ? continueWatchingKey() : watchlistKey());
     }
     setConfirm(null);
     setDone(
@@ -169,15 +177,74 @@ export function SettingsScreen({
             <span aria-hidden="true" className="w-[4px] h-[22px] rounded-full bg-[var(--lt-accent)]" />
             Settings
           </h1>
-          <div className="flex items-center gap-2 text-[11.5px] font-semibold tabular-nums">
-            <span className="px-3 py-1 rounded-full bg-[var(--lt-accent)] text-[#08090d]">{displayName}</span>
-            <span className="px-3 py-1 rounded-full bg-white/[0.07] text-[#c8cdd6]">{counts.cw} in progress</span>
-            <span className="px-3 py-1 rounded-full bg-white/[0.07] text-[#c8cdd6]">{counts.list} in My List</span>
+          <div className="flex items-center gap-2 text-[12px] font-medium text-[#9ca3af] tabular-nums">
+            <span className="text-[var(--lt-accent)] font-semibold">{activeProfile.name}</span>
+            <span aria-hidden="true" className="text-white/25">·</span>
+            <span>{counts.cw} in progress</span>
+            <span aria-hidden="true" className="text-white/25">·</span>
+            <span>{counts.list} in My List</span>
           </div>
         </div>
         <p className="text-[#8b92a1] text-[12px] mb-4">
-          Theme, playback preferences, pointer speed, screensaver, and device profile.
+          Theme, profiles, playback preferences, pointer speed, and screensaver.
         </p>
+
+        <Row
+          label="Household profile"
+          hint={`Active: ${activeProfile.name} (${displayName}). Switch profiles from the left rail anytime.`}
+        >
+          {profiles.map((p) => (
+            <Chip
+              key={p.id}
+              rowId="set-active-profile"
+              label={p.name}
+              selected={p.id === activeProfile.id}
+              onPress={() => {
+                switchProfile(p.id);
+                setDone(`Switched to ${p.name}.`);
+              }}
+            />
+          ))}
+        </Row>
+
+        <Row
+          label="Edit profile name"
+          hint={`Rename “${activeProfile.name}” on Who’s watching? and the left rail.`}
+        >
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              data-focusable="true"
+              data-row-id="set-profile-name"
+              value={profileNameInput}
+              maxLength={18}
+              placeholder="Profile name"
+              onChange={(e) => setProfileNameInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && profileNameInput.trim()) {
+                  renameProfile(activeProfile.id, profileNameInput);
+                  setDone(`Profile renamed to ${profileNameInput.trim().slice(0, 18)}.`);
+                }
+              }}
+              className="h-8 w-44 px-3.5 rounded-full bg-white/[0.07] text-white text-[12px] ring-1 ring-white/10 focus:ring-2 focus:ring-[var(--lt-accent)] outline-none"
+            />
+            <Button
+              small
+              rowId="set-profile-name"
+              label="Save"
+              onPress={() => {
+                if (!profileNameInput.trim()) {
+                  setProfileNameInput(activeProfile.name);
+                  return;
+                }
+                const saved = renameProfile(activeProfile.id, profileNameInput);
+                const clean = profileNameInput.trim().slice(0, 18);
+                setProfileNameInput(clean);
+                if (saved) setDone(`Profile renamed to ${clean}.`);
+              }}
+            />
+          </div>
+        </Row>
 
         <Row
           label="Appearance theme"
@@ -214,6 +281,8 @@ export function SettingsScreen({
             <div className="flex items-center gap-2">
               <input
                 type="text"
+                data-focusable="true"
+                data-row-id="set-sync"
                 value={syncInput}
                 maxLength={14}
                 placeholder="XXXX-XXXX-XXXX"
@@ -229,10 +298,12 @@ export function SettingsScreen({
           )}
         </Row>
 
-        <Row label="Device profile name" hint="Display name for this TV.">
+        <Row label="TV device name" hint="Display label for this TV.">
           <div className="flex items-center gap-2">
             <input
               type="text"
+              data-focusable="true"
+              data-row-id="set-profile"
               value={nameInput}
               maxLength={28}
               onChange={(e) => setNameInput(e.target.value)}
@@ -240,7 +311,7 @@ export function SettingsScreen({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   setDisplayName(nameInput);
-                  setDone('Profile name saved.');
+                  setDone('TV device name saved.');
                 }
               }}
               className="h-8 w-44 px-3.5 rounded-full bg-white/[0.07] text-white text-[12px] ring-1 ring-white/10 focus:ring-2 focus:ring-[var(--lt-accent)] outline-none"
@@ -251,7 +322,7 @@ export function SettingsScreen({
               label="Save"
               onPress={() => {
                 setDisplayName(nameInput);
-                setDone('Profile name saved.');
+                setDone('TV device name saved.');
               }}
             />
           </div>
@@ -379,6 +450,25 @@ export function SettingsScreen({
             />
           ))}
           <Button small rowId="set-ss" label="Preview" onPress={onPreviewScreensaver} />
+        </Row>
+
+        <Row
+          label="Intro chime"
+          hint="Soft synthesized chime when the launch splash appears."
+        >
+          <Chip
+            rowId="set-chime"
+            label="On"
+            selected={prefs.introChime}
+            onPress={() => updatePlaybackPrefs({ introChime: true })}
+          />
+          <Chip
+            rowId="set-chime"
+            label="Off"
+            selected={!prefs.introChime}
+            onPress={() => updatePlaybackPrefs({ introChime: false })}
+          />
+          <Button small rowId="set-chime" label="Test" onPress={() => playIntroChime()} />
         </Row>
 
         <Row

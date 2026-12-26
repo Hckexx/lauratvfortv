@@ -2,8 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { providers } from '../../services/media-api/providers';
 import type { ContinueWatchingRecord } from './types';
 import { syncHooks } from '../sync/sync-hooks';
+import { DEFAULT_PROFILE_ID, getActiveProfileId, scopedStorageKey } from '../profile/profiles';
 
 export const CONTINUE_WATCHING_KEY = '@laura_tv_continue_watching_v1';
+export const continueWatchingKey = () => scopedStorageKey(CONTINUE_WATCHING_KEY);
 
 const providerIds = new Set(providers.map(({ id }) => id));
 
@@ -54,7 +56,7 @@ const normalizeRecord = (value: unknown): ContinueWatchingRecord | null => {
 
 export async function getContinueWatching(): Promise<ContinueWatchingRecord[]> {
   try {
-    const raw = await AsyncStorage.getItem(CONTINUE_WATCHING_KEY);
+    const raw = await AsyncStorage.getItem(continueWatchingKey());
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -77,8 +79,8 @@ export async function upsertContinueWatching(record: ContinueWatchingRecord) {
         (item) => !(item.mediaId === record.mediaId && item.mediaType === record.mediaType),
       ),
     ].slice(0, 30);
-    await AsyncStorage.setItem(CONTINUE_WATCHING_KEY, JSON.stringify(updated));
-    syncHooks.changed();
+    await AsyncStorage.setItem(continueWatchingKey(), JSON.stringify(updated));
+    if (getActiveProfileId() === DEFAULT_PROFILE_ID) syncHooks.changed();
     return updated;
   } catch (error) {
     console.warn('Failed to update Continue Watching history:', error);
@@ -92,8 +94,8 @@ export async function removeContinueWatching(mediaId: number, mediaType: 'movie'
     const updated = current.filter(
       (item) => !(item.mediaId === mediaId && item.mediaType === mediaType),
     );
-    await AsyncStorage.setItem(CONTINUE_WATCHING_KEY, JSON.stringify(updated));
-    syncHooks.deleted('cw', `${mediaType}:${mediaId}`);
+    await AsyncStorage.setItem(continueWatchingKey(), JSON.stringify(updated));
+    if (getActiveProfileId() === DEFAULT_PROFILE_ID) syncHooks.deleted('cw', `${mediaType}:${mediaId}`);
     return updated;
   } catch (error) {
     console.warn('Failed to remove Continue Watching history:', error);

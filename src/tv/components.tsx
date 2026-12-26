@@ -7,6 +7,7 @@ export const Poster = React.memo(function Poster({
   scope,
   fid,
   rowId,
+  zone = 'row',
   preferred,
   rank,
   onFocus,
@@ -17,6 +18,7 @@ export const Poster = React.memo(function Poster({
   scope: string;
   fid: string;
   rowId?: string;
+  zone?: 'rail' | 'hero' | 'row' | 'grid' | 'modal';
   preferred?: boolean;
   rank?: number;
   onFocus?: (item: TvItem) => void;
@@ -48,7 +50,7 @@ export const Poster = React.memo(function Poster({
           scope={scope}
           fid={fid}
           rowId={rowId}
-          zone="row"
+          zone={zone}
           preferred={preferred}
           onFocus={() => onFocus?.(item)}
           onPress={() => onPress(item)}

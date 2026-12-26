@@ -1,7 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Focusable } from './focus';
-import { Meta, Poster } from './components';
+import { Poster, SectionTitle } from './components';
 import { useNav } from './nav';
 import { fromAnime, fromMedia, type TvItem } from './types';
 import { rankResults, SCOPE_LABEL, SCOPES, type SearchScope } from './search-rank';
@@ -121,8 +121,6 @@ export function SearchScreen({ active }: { active: boolean }) {
     [all],
   );
   const items = scope === 'all' ? all : all.filter((i) => i.kind === scope);
-  const top = items[0] ?? null;
-  const rest = items.slice(1);
   const searching = debounced.length >= 2 && (results.isLoading || results.isFetching) && !all.length;
   const trendingItems = trendingQuery.data ?? [];
   const trending = trendingItems.map((t) => t.title).filter((t) => t.length <= 32).slice(0, 8);
@@ -257,7 +255,7 @@ export function SearchScreen({ active }: { active: boolean }) {
                     <Focusable
                       key={title}
                       onPress={() => pickSuggestion(title)}
-                      rowId={`trend-s-${Math.floor(idx / 4)}`}
+                      rowId="trend-searches"
                       zone="grid"
                       grow={1.03}
                       className="h-8 pl-2.5 pr-3.5 rounded-full bg-white/[0.06] ring-1 ring-white/[0.07] flex items-center gap-2 text-left"
@@ -284,7 +282,15 @@ export function SearchScreen({ active }: { active: boolean }) {
                 <SectionTitle>Popular right now</SectionTitle>
                 <div className="flex flex-wrap gap-y-4 mt-3 pb-10">
                   {trendingItems.slice(0, 10).map((item) => (
-                    <Poster key={item.key} item={item} scope="search-trend" fid={item.key} onPress={open} />
+                    <Poster
+                      key={item.key}
+                      item={item}
+                      scope="search-trend"
+                      fid={item.key}
+                      rowId="search-trending-grid"
+                      zone="grid"
+                      onPress={open}
+                    />
                   ))}
                 </div>
               </div>
@@ -300,6 +306,7 @@ export function SearchScreen({ active }: { active: boolean }) {
                   <Focusable
                     key={sc}
                     onPress={() => setScope(sc)}
+                    rowId="search-scopes"
                     zone="grid"
                     grow={1.04}
                     className={`h-8 px-3.5 mr-2 rounded-full text-[12px] font-semibold flex items-center gap-1.5 shrink-0 ${
@@ -317,18 +324,26 @@ export function SearchScreen({ active }: { active: boolean }) {
               <span className="text-[11.5px] text-[#8b92a1] truncate">for “{debounced}”</span>
             </div>
 
-            {top ? <TopResult item={top} onPress={open} /> : null}
-
-            {rest.length ? (
-              <div className="mt-6">
-                <SectionTitle>More results</SectionTitle>
-                <div className="flex flex-wrap gap-y-4 mt-3 pb-12">
-                  {rest.map((item) => (
-                    <Poster key={item.key} item={item} scope="search" fid={item.key} onPress={open} />
-                  ))}
-                </div>
+            {items.length ? (
+              <div className="flex flex-wrap gap-y-4 pb-12">
+                {items.map((item, idx) => (
+                  <Poster
+                    key={item.key}
+                    item={item}
+                    scope="search"
+                    fid={item.key}
+                    rowId="search-results"
+                    zone="grid"
+                    preferred={idx === 0}
+                    onPress={open}
+                  />
+                ))}
               </div>
-            ) : null}
+            ) : (
+              <p className="text-[#8b92a1] text-[13px] pt-4">
+                No {SCOPE_LABEL[scope].toLowerCase()} matching “{debounced}”.
+              </p>
+            )}
           </div>
         ) : (
           <div className="h-full flex items-center justify-center">
@@ -343,55 +358,5 @@ export function SearchScreen({ active }: { active: boolean }) {
         )}
       </div>
     </div>
-  );
-}
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h2 className="flex items-center gap-2 font-display text-[14.5px] font-semibold text-white">
-      <span className="w-[3px] h-[14px] rounded-full bg-[var(--lt-accent)]" />
-      {children}
-    </h2>
-  );
-}
-
-/** The best match, shown large so it is the first thing you land on. */
-function TopResult({ item, onPress }: { item: TvItem; onPress: (it: TvItem) => void }) {
-  const bg = item.backdrop ?? item.poster;
-  return (
-    <Focusable
-      onPress={() => onPress(item)}
-      zone="grid"
-      grow={1.012}
-      className="relative block w-full h-[148px] rounded-2xl overflow-hidden bg-[var(--lt-bg-surface)] ring-1 ring-white/10"
-      focusedClassName="!ring-2 !ring-white shadow-[0_18px_44px_rgba(0,0,0,0.65)]"
-    >
-      {(f) => (
-        <>
-          {bg ? (
-            <img
-              src={bg}
-              alt=""
-              referrerPolicy="no-referrer"
-              decoding="async"
-              className="absolute inset-0 w-full h-full object-cover object-top"
-            />
-          ) : null}
-          <div
-            className="absolute inset-0"
-            style={{ background: 'linear-gradient(90deg, rgba(8,9,13,0.96) 0%, rgba(8,9,13,0.82) 42%, rgba(8,9,13,0.25) 100%)' }}
-          />
-          <div className="absolute inset-0 flex flex-col justify-center px-5 max-w-[60%]">
-            <span className="text-[10.5px] font-bold tracking-[0.14em] uppercase text-[var(--lt-accent)] mb-1">Top result</span>
-            <Meta item={item} />
-            <span className="font-display text-[21px] font-bold leading-tight text-white mt-1 truncate">{item.title}</span>
-            {item.overview ? (
-              <span className="text-[11.5px] leading-snug text-[#c8cdd6] mt-1 line-clamp-2">{item.overview}</span>
-            ) : null}
-            <span className={`mt-2 text-[11px] font-semibold ${f ? 'text-white' : 'text-[#8b92a1]'}`}>Press OK for details</span>
-          </div>
-        </>
-      )}
-    </Focusable>
   );
 }

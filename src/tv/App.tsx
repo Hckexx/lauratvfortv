@@ -12,11 +12,14 @@ import { TitleScreen } from './TitleScreen';
 import { WatchScreen } from './WatchScreen';
 import { AmbientScreensaver } from './Screensaver';
 import { InboxModal } from './InboxModal';
+import { ProfileModal } from './ProfileModal';
+import { LaunchSplash } from './LaunchSplash';
 import { HOME_ROWS, LIBRARY_ROWS, MOVIE_ROWS, SHOW_ROWS } from './data';
 import { refreshRemoteConfig } from '../features/config/remote-config';
 import { usePlaybackPrefs } from '../features/player/subtitle-audio-pref';
 import { loadThemePreset } from '../theme/preferences';
 import { useInbox } from '../features/inbox/inbox-store';
+import { useProfiles, type LocalProfile } from '../features/profile/profiles';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -115,11 +118,15 @@ function Rail({
   onTab,
   unreadInbox,
   onOpenInbox,
+  profile,
+  onOpenProfiles,
 }: {
   tab: TabId;
   onTab: (t: TabId) => void;
   unreadInbox: number;
   onOpenInbox: () => void;
+  profile: LocalProfile;
+  onOpenProfiles: () => void;
 }) {
   const [expanded, setExpanded] = React.useState(false);
 
@@ -159,6 +166,7 @@ function Rail({
               <Focusable
                 key={t.id}
                 zone="rail"
+                rowId="app-rail"
                 activeTab={active}
                 preferred={active}
                 onPress={() => onTab(t.id)}
@@ -192,9 +200,37 @@ function Rail({
 
         <div className="flex-1" />
 
-        <div className="pb-4">
+        <div className="pb-4 flex flex-col gap-0.5">
           <Focusable
             zone="rail"
+            rowId="app-rail"
+            onPress={onOpenProfiles}
+            grow={1.02}
+            className="w-full h-10 rounded-xl px-2 flex items-center gap-3 bg-transparent text-[#8b92a1] transition-colors duration-150"
+            focusedClassName="!bg-[var(--lt-accent)] !text-[#08090d]"
+          >
+            {(f) => (
+              <>
+                <span
+                  className="w-[22px] h-[22px] rounded-full shrink-0 flex items-center justify-center text-[11px] font-extrabold text-[#08090d]"
+                  style={{ backgroundColor: profile.color }}
+                >
+                  {profile.name.slice(0, 1).toUpperCase()}
+                </span>
+                <span
+                  className={`text-[12.5px] font-medium whitespace-nowrap truncate transition-opacity duration-150 ${
+                    expanded ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                  } ${f ? 'text-[#08090d] font-semibold' : 'text-[#c8cdd6]'}`}
+                >
+                  {profile.name}
+                </span>
+              </>
+            )}
+          </Focusable>
+
+          <Focusable
+            zone="rail"
+            rowId="app-rail"
             onPress={onOpenInbox}
             grow={1.02}
             className="w-full h-10 rounded-xl px-2.5 flex items-center gap-3 bg-transparent text-[#8b92a1] transition-colors duration-150"
@@ -227,6 +263,7 @@ function Rail({
 function Shell() {
   const prefs = usePlaybackPrefs();
   const inbox = useInbox();
+  const { active: activeProfile } = useProfiles();
   const [tab, setTab] = React.useState<TabId>('home');
   const [mountedTabs, setMountedTabs] = React.useState<Partial<Record<TabId, number>>>({
     home: Date.now(),
@@ -235,6 +272,8 @@ function Shell() {
   const [refreshToken, setRefreshToken] = React.useState(0);
   const [screensaverOn, setScreensaverOn] = React.useState(false);
   const [inboxOpen, setInboxOpen] = React.useState(false);
+  const [profilesOpen, setProfilesOpen] = React.useState(false);
+  const [entered, setEntered] = React.useState(false);
   const [browseTarget, setBrowseTarget] = React.useState<{
     kind: 'movie' | 'tv';
     genreId: number | null;
@@ -363,7 +402,7 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [goTab, screensaverOn]);
 
-  const live = (id: TabId) => tab === id && !top && !inboxOpen;
+  const live = (id: TabId) => entered && tab === id && !top && !inboxOpen && !profilesOpen;
   const isMounted = (id: TabId) => mountedTabs[id] !== undefined;
 
   return (
@@ -375,6 +414,8 @@ function Shell() {
             onTab={goTab}
             unreadInbox={inbox.unreadCount}
             onOpenInbox={() => setInboxOpen(true)}
+            profile={activeProfile}
+            onOpenProfiles={() => setProfilesOpen(true)}
           />
           <main className="flex-1 h-full overflow-hidden relative">
             {isMounted('home') ? (
@@ -448,7 +489,20 @@ function Shell() {
         ) : null}
 
         <InboxModal open={inboxOpen} onClose={() => setInboxOpen(false)} />
-        <AmbientScreensaver active={screensaverOn} onDismiss={() => setScreensaverOn(false)} />
+        <ProfileModal
+          open={profilesOpen}
+          onClose={() => setProfilesOpen(false)}
+          onSwitched={() => setRefreshToken((n) => n + 1)}
+        />
+        <AmbientScreensaver active={entered && screensaverOn} onDismiss={() => setScreensaverOn(false)} />
+        {!entered ? (
+          <LaunchSplash
+            onEnter={() => {
+              setRefreshToken((n) => n + 1);
+              setEntered(true);
+            }}
+          />
+        ) : null}
       </div>
     </NavContext.Provider>
   );

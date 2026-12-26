@@ -46,7 +46,7 @@ export function AnimeScreen({ active }: { active: boolean }) {
 
   return (
     <div className="relative flex flex-col h-full w-full bg-[var(--lt-bg-base)] overflow-hidden">
-      <div className="flex items-center justify-between px-7 py-2.5 border-b border-white/[0.06] bg-[var(--lt-bg-base)]/95 z-20 shrink-0">
+      <div className="flex items-center justify-between px-7 py-2.5 border-b border-white/[0.06] bg-[var(--lt-bg-base)] z-20 shrink-0">
         <div className="flex items-center">
           <Chip
             rowId="anime-mode"
@@ -94,13 +94,21 @@ export function AnimeScreen({ active }: { active: boolean }) {
             {scheduleQ.isLoading ? (
               <div className="flex flex-wrap gap-3">
                 {Array.from({ length: 12 }).map((_, i) => (
-                  <div key={i} className="w-[128px] xl:w-[140px] h-[192px] xl:h-[210px] rounded-[7px] bg-white/[0.04] animate-pulse" />
+                  <div key={i} className="w-[128px] xl:w-[140px] h-[192px] xl:h-[210px] rounded-[10px] bg-white/[0.04] animate-pulse" />
                 ))}
               </div>
             ) : (scheduleQ.data?.length ?? 0) > 0 ? (
               <div className="flex flex-wrap gap-y-4">
                 {scheduleQ.data!.map((it) => (
-                  <Poster key={it.key} item={it} scope="anime-sched" fid={it.key} onPress={open} />
+                  <Poster
+                    key={it.key}
+                    item={it}
+                    scope="anime-sched"
+                    fid={it.key}
+                    rowId="anime-schedule-grid"
+                    zone="grid"
+                    onPress={open}
+                  />
                 ))}
               </div>
             ) : (
@@ -141,13 +149,21 @@ export function AnimeScreen({ active }: { active: boolean }) {
             {seasonQ.isLoading ? (
               <div className="flex flex-wrap gap-3">
                 {Array.from({ length: 12 }).map((_, i) => (
-                  <div key={i} className="w-[128px] xl:w-[140px] h-[192px] xl:h-[210px] rounded-[7px] bg-white/[0.04] animate-pulse" />
+                  <div key={i} className="w-[128px] xl:w-[140px] h-[192px] xl:h-[210px] rounded-[10px] bg-white/[0.04] animate-pulse" />
                 ))}
               </div>
             ) : (seasonQ.data?.length ?? 0) > 0 ? (
               <div className="flex flex-wrap gap-y-4">
                 {seasonQ.data!.map((it) => (
-                  <Poster key={it.key} item={it} scope="anime-season" fid={it.key} onPress={open} />
+                  <Poster
+                    key={it.key}
+                    item={it}
+                    scope="anime-season"
+                    fid={it.key}
+                    rowId="anime-season-grid"
+                    zone="grid"
+                    onPress={open}
+                  />
                 ))}
               </div>
             ) : (

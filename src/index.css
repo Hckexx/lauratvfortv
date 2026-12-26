@@ -62,8 +62,78 @@
   animation: kenBurnsSlow 14s ease-out forwards;
 }
 
+@keyframes splashLogoIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translate3d(0, 6px, 0);
+    letter-spacing: 0.08em;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+    letter-spacing: -0.025em;
+  }
+}
+
+@keyframes splashLineGrow {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes splashGlowIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0.65;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes profileGateIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-splash-logo {
+  animation: splashLogoIn 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-splash-line {
+  animation: splashLineGrow 650ms cubic-bezier(0.16, 1, 0.3, 1) 260ms both;
+}
+
+.animate-splash-glow {
+  animation: splashGlowIn 1250ms ease-out forwards;
+}
+
+.animate-profile-in {
+  animation: profileGateIn 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-ken-burns {
+  .animate-ken-burns,
+  .animate-splash-logo,
+  .animate-splash-line,
+  .animate-splash-glow,
+  .animate-profile-in {
     animation: none;
   }
 }

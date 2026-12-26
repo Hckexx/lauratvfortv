@@ -1,7 +1,7 @@
 import React from 'react';
 import { Button, Chip, FadeBottom, Meta, Poster, Scrim, SectionTitle, Spinner } from './components';
 import { Focusable } from './focus';
-import { useBackHandler, useNav } from './nav';
+import { useNav } from './nav';
 import { tmdbBackdrop, type Kind } from './types';
 import {
   useAnime,
@@ -36,18 +36,43 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
   const [inList, setInList] = React.useState(false);
   const [season, setSeason] = React.useState<number | undefined>(undefined);
   const [range, setRange] = React.useState(0);
-  const [trailerOpen, setTrailerOpen] = React.useState(false);
   const [logoFailed, setLogoFailed] = React.useState(false);
+  const [showPreview, setShowPreview] = React.useState(false);
+  const [previewReady, setPreviewReady] = React.useState(false);
+  const [muted, setMuted] = React.useState(false);
+  const previewRef = React.useRef<HTMLIFrameElement>(null);
+
+  const trailerKey = trailer.data ?? null;
 
   React.useEffect(() => {
     setLogoFailed(false);
+    setShowPreview(false);
+    setPreviewReady(false);
+    setMuted(false);
   }, [kind, id]);
 
-  useBackHandler(() => {
-    if (!trailerOpen) return false;
-    setTrailerOpen(false);
-    return true;
-  });
+  React.useEffect(() => {
+    if (!trailerKey || kind === 'mal') return;
+    setShowPreview(false);
+    setPreviewReady(false);
+    const t = setTimeout(() => setShowPreview(true), 2000);
+    return () => clearTimeout(t);
+  }, [trailerKey, kind, id]);
+
+  const toggleMute = React.useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      try {
+        previewRef.current?.contentWindow?.postMessage(
+          JSON.stringify({ event: 'command', func: next ? 'mute' : 'unMute', args: [] }),
+          '*',
+        );
+      } catch {
+        // ignore postMessage errors
+      }
+      return next;
+    });
+  }, []);
 
   React.useEffect(() => {
     let alive = true;
@@ -207,28 +232,47 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
   const animeNums =
     animeCount > 0 ? Array.from({ length: rangeEnd - rangeStart + 1 }, (_, i) => rangeStart + i) : [];
 
-  const trailerKey = trailer.data ?? null;
-
   return (
     <div className="relative h-full w-full bg-[var(--lt-bg-base)] overflow-hidden">
-      {info.backdrop ?? info.poster ? (
-        <img
-          src={(info.backdrop ?? info.poster)!}
-          alt={info.title}
-          referrerPolicy="no-referrer"
-          className={`pointer-events-none absolute top-0 left-0 right-0 w-full h-[72vh] min-h-[330px] object-cover object-top ${
-            !info.backdrop ? 'left-[52%] w-[48%] opacity-45' : ''
-          }`}
-        />
-      ) : null}
-      <div className="pointer-events-none absolute top-0 left-0 right-0 h-[72vh] min-h-[330px]">
+      <div className="pointer-events-none absolute top-0 left-0 right-0 h-[72vh] min-h-[330px] overflow-hidden bg-[#0b0d13]">
+        {info.backdrop ?? info.poster ? (
+          <img
+            src={(info.backdrop ?? info.poster)!}
+            alt={info.title}
+            referrerPolicy="no-referrer"
+            className={`absolute top-0 left-0 right-0 w-full h-full object-cover object-top transition-opacity duration-500 ${
+              previewReady ? 'opacity-0' : !info.backdrop ? 'left-[52%] w-[48%] opacity-45' : 'opacity-100'
+            }`}
+          />
+        ) : null}
+        {showPreview && trailerKey && kind !== 'mal' ? (
+          <iframe
+            ref={previewRef}
+            key={`prev:${trailerKey}`}
+            src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&mute=0&loop=1&playlist=${trailerKey}&controls=0&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3&disablekb=1&enablejsapi=1`}
+            title={`${info.title} preview`}
+            allow="autoplay; encrypted-media"
+            onLoad={() => setPreviewReady(true)}
+            className={`absolute inset-0 w-full h-full border-0 scale-[1.22] origin-center transition-opacity duration-700 ${
+              previewReady ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        ) : null}
         <FadeBottom height={220} />
       </div>
       <Scrim />
 
       <div className="relative z-10 h-full w-full overflow-y-auto no-scrollbar px-8 pt-5 pb-12">
-        <div className="mb-[13vh]">
+        <div className="mb-[13vh] flex items-center justify-between">
           <Button small rowId="title-back" label="← Back" onPress={() => nav.back()} />
+          {showPreview && trailerKey && kind !== 'mal' ? (
+            <Button
+              small
+              rowId="title-back"
+              label={muted ? '🔇  Sound Off' : '🔊  Sound On'}
+              onPress={toggleMute}
+            />
+          ) : null}
         </div>
 
         <div className="max-w-[580px]">
@@ -258,13 +302,6 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
               label={inList ? '✓  In My List' : '+  My List'}
               onPress={() => void toggleList()}
             />
-            {trailerKey ? (
-              <Button
-                rowId="title-actions"
-                label="Trailer"
-                onPress={() => setTrailerOpen(true)}
-              />
-            ) : null}
           </div>
         </div>
 
@@ -494,36 +531,6 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
         ) : null}
       </div>
 
-      {/* Fullscreen Trailer Modal */}
-      {trailerOpen && trailerKey ? (
-        <div
-          data-focus-trap="true"
-          className="fixed inset-0 z-[95] bg-black/94 flex flex-col items-center justify-center p-7"
-        >
-          <div className="w-full max-w-[860px] flex items-center justify-between mb-2.5">
-            <div className="font-display text-white text-[15px] font-semibold truncate">
-              {info.title} · Trailer
-            </div>
-            <Button
-              small
-              primary
-              preferred
-              rowId="trailer-close"
-              label="Close"
-              onPress={() => setTrailerOpen(false)}
-            />
-          </div>
-          <div className="w-full max-w-[860px] aspect-video rounded-lg overflow-hidden bg-black ring-1 ring-white/14 shadow-2xl">
-            <iframe
-              src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&rel=0`}
-              title={`${info.title} trailer`}
-              className="w-full h-full border-0"
-              allow="autoplay; fullscreen; encrypted-media"
-              allowFullScreen
-            />
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

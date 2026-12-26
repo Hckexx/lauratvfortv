@@ -1,6 +1,6 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Chip, Poster, Spinner } from './components';
+import { Chip, Poster } from './components';
 import { useNav } from './nav';
 import {
   fetchMovieGenres,
@@ -73,7 +73,8 @@ export function BrowseScreen({
       <div className="px-7 pt-5 pb-3 border-b border-white/[0.06] shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-2.5">
           <div className="flex items-baseline gap-3">
-            <h1 className="font-display text-white text-[21px] font-bold tracking-tight leading-tight">
+            <h1 className="flex items-center gap-2.5 font-display text-white text-[22px] font-extrabold tracking-tight leading-tight">
+              <span aria-hidden="true" className="w-[4px] h-[20px] rounded-full bg-[var(--lt-accent)]" />
               Browse
             </h1>
             <span className="text-[#8b92a1] text-[12px]">
@@ -113,7 +114,14 @@ export function BrowseScreen({
 
       <div className="flex-1 overflow-y-auto no-scrollbar px-7 py-4 pb-12">
         {itemsQuery.isLoading || genresQuery.isLoading ? (
-          <Spinner text={`Loading ${selectedName}…`} />
+          <div className="flex flex-wrap gap-y-4">
+            {Array.from({ length: 14 }).map((_, i) => (
+              <div
+                key={i}
+                className="w-[128px] xl:w-[140px] h-[192px] xl:h-[210px] rounded-[10px] bg-white/[0.04] shrink-0 mr-3 animate-pulse"
+              />
+            ))}
+          </div>
         ) : itemsQuery.isError ? (
           <div className="h-full flex flex-col items-center justify-center gap-2 text-[#8b92a1] text-[13px]">
             <span>Couldn’t load {selectedName}.</span>
@@ -126,6 +134,8 @@ export function BrowseScreen({
                 item={item}
                 scope="browse"
                 fid={item.key}
+                rowId="browse-grid"
+                zone="grid"
                 onPress={open}
               />
             ))}

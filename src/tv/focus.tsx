@@ -76,12 +76,77 @@ function getActiveFocusRoot(): ParentNode {
   return traps.length ? traps[traps.length - 1] : document;
 }
 
+function focusElement(el: HTMLElement): true {
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  return true;
+}
+
+const ENTRY_ROWS = new Set([
+  'title-seasons',
+  'title-episodes',
+  'title-anime-ranges',
+  'title-anime-eps',
+]);
+
+function pickGroupEntry(rowId: string | undefined, els: HTMLElement[]): HTMLElement {
+  if (rowId && ENTRY_ROWS.has(rowId)) {
+    return els.find((c) => c.dataset.entry === 'true') ?? els[0];
+  }
+  return els[0];
+}
+
 /**
- * Geometric 2D TV D-pad spatial focus engine.
- * Finds the best candidate in the pressed direction with same-row affinity and smooth scrollIntoView.
+ * Splits a DOM-ordered list of focusables into visual rows based on vertical position.
+ */
+function clusterVisualRows(els: HTMLElement[]): HTMLElement[][] {
+  const rows: { top: number; els: HTMLElement[] }[] = [];
+  for (const el of els) {
+    const top = el.getBoundingClientRect().top;
+    const hit = rows.find((r) => Math.abs(r.top - top) < 28);
+    if (hit) {
+      hit.els.push(el);
+    } else {
+      rows.push({ top, els: [el] });
+    }
+  }
+  return rows.map((r) => r.els);
+}
+
+/**
+ * Groups elements by rowId in strict DOM appearance order.
+ */
+function buildGroups(els: HTMLElement[]): { key: string; rowId?: string; els: HTMLElement[] }[] {
+  const groups: { key: string; rowId?: string; els: HTMLElement[] }[] = [];
+  const byRow = new Map<string, { key: string; rowId?: string; els: HTMLElement[] }>();
+  let anon = 0;
+  for (const el of els) {
+    const rowId = el.dataset.rowId;
+    if (rowId) {
+      let g = byRow.get(rowId);
+      if (!g) {
+        g = { key: rowId, rowId, els: [] };
+        byRow.set(rowId, g);
+        groups.push(g);
+      }
+      g.els.push(el);
+    } else {
+      groups.push({ key: `__anon_${anon++}`, els: [el] });
+    }
+  }
+  return groups;
+}
+
+/**
+ * Unified strict sequential DOM-order TV D-pad focus engine applied app-wide:
+ * - Left / Right walk strictly in DOM order (wrapping cleanly across multi-row grids & chips).
+ * - Up / Down step strictly by visual column inside multi-row grids & keyboards.
+ * - Crossing into a different row/grid lands on its first item (or resume entry for title episodes).
+ * - Left from the first item returns to the on-screen keyboard (Search) or the left Rail.
  */
 function moveSpatialFocus(dir: 'left' | 'right' | 'up' | 'down'): boolean {
   const root = getActiveFocusRoot();
+  const inModal = root !== document;
   const candidates = Array.from(root.querySelectorAll<HTMLElement>('[data-focusable="true"]')).filter(
     isVisibleElement,
   );
@@ -92,94 +157,155 @@ function moveSpatialFocus(dir: 'left' | 'right' | 'up' | 'down'): boolean {
 
   if (!current) {
     const pref = candidates.find((c) => c.dataset.preferred === 'true') ?? candidates[0];
-    pref.focus({ preventScroll: true });
-    pref.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-    return true;
+    return focusElement(pref);
   }
 
-  const cr = current.getBoundingClientRect();
-  const cx = cr.left + cr.width / 2;
-  const cy = cr.top + cr.height / 2;
-  const curRow = current.dataset.rowId;
-  const curZone = current.dataset.zone;
+  const rail = inModal ? [] : candidates.filter((c) => c.dataset.zone === 'rail');
+  const kbd = inModal ? [] : candidates.filter((c) => c.dataset.rowId?.startsWith('kbd-'));
+  const main = inModal
+    ? candidates
+    : candidates.filter((c) => c.dataset.zone !== 'rail' && !c.dataset.rowId?.startsWith('kbd-'));
 
-  let best: HTMLElement | null = null;
-  let bestScore = Infinity;
+  const isRail = !inModal && current.dataset.zone === 'rail';
+  const isKbd = !inModal && !!current.dataset.rowId?.startsWith('kbd-');
 
-  for (const el of candidates) {
-    if (el === current) continue;
-    const r = el.getBoundingClientRect();
-    const x = r.left + r.width / 2;
-    const y = r.top + r.height / 2;
-    const dx = x - cx;
-    const dy = y - cy;
+  // 1. Left Rail: strictly sequential vertical navigation, Right enters active screen.
+  if (isRail) {
+    const idx = rail.indexOf(current);
+    if (idx < 0) return false;
+    if (dir === 'down') {
+      const next = rail[idx + 1];
+      return next ? focusElement(next) : false;
+    }
+    if (dir === 'up') {
+      const prev = rail[idx - 1];
+      return prev ? focusElement(prev) : false;
+    }
+    if (dir === 'right') {
+      const target =
+        kbd.find((c) => c.dataset.preferred === 'true') ??
+        main.find((c) => c.dataset.preferred === 'true') ??
+        kbd[0] ??
+        main[0];
+      return target ? focusElement(target) : false;
+    }
+    return false;
+  }
 
-    let primary = 0;
-    let perp = 0;
+  // 2. Search on-screen keyboard: strict grid order, Left edge -> Rail, Right edge -> Main results.
+  if (isKbd) {
+    const vRows = clusterVisualRows(kbd);
+    const rIdx = vRows.findIndex((r) => r.includes(current));
+    if (rIdx < 0) return false;
+    const row = vRows[rIdx];
+    const cIdx = row.indexOf(current);
 
     if (dir === 'right') {
-      if (dx <= 6) continue;
-      primary = dx;
-      perp = Math.abs(dy);
-    } else if (dir === 'left') {
-      if (dx >= -6) continue;
-      primary = -dx;
-      perp = Math.abs(dy);
-    } else if (dir === 'down') {
-      if (dy <= 6) continue;
-      primary = dy;
-      perp = Math.abs(dx);
-    } else {
-      if (dy >= -6) continue;
-      primary = -dy;
-      perp = Math.abs(dx);
+      if (cIdx < row.length - 1) return focusElement(row[cIdx + 1]);
+      const target = main.find((c) => c.dataset.preferred === 'true') ?? main[0];
+      return target ? focusElement(target) : false;
     }
-
-    const targetRow = el.dataset.rowId;
-    const targetZone = el.dataset.zone;
-    if ((dir === 'left' || dir === 'right') && curRow && targetRow && curRow !== targetRow) {
-      continue;
+    if (dir === 'left') {
+      if (cIdx > 0) return focusElement(row[cIdx - 1]);
+      return rail[0] ? focusElement(rail[0]) : false;
     }
-
-    const perpWeight = dir === 'left' || dir === 'right' ? 4.2 : 2.1;
-    let score = primary + perp * perpWeight;
-
-    if (curRow && targetRow === curRow) score *= 0.72;
-    if (dir === 'left' && curZone !== 'rail' && targetZone === 'rail' && el.dataset.activeTab === 'true') {
-      score *= 0.55;
+    if (dir === 'down') {
+      if (rIdx + 1 < vRows.length) {
+        const nextRow = vRows[rIdx + 1];
+        return focusElement(nextRow[Math.min(cIdx, nextRow.length - 1)]);
+      }
+      return false;
     }
-    if (dir === 'right' && curZone === 'rail' && targetZone !== 'rail') {
-      score *= 0.8;
-    }
-
-    if (score < bestScore) {
-      bestScore = score;
-      best = el;
+    if (dir === 'up') {
+      if (rIdx - 1 >= 0) {
+        const prevRow = vRows[rIdx - 1];
+        return focusElement(prevRow[Math.min(cIdx, prevRow.length - 1)]);
+      }
+      return false;
     }
   }
 
-  if (!best) return false;
+  // 3. Main content & modals: strict sequential order within each row/grid + ordered vertical row stepping.
+  const groups = buildGroups(main);
+  const gIdx = groups.findIndex((g) => g.els.includes(current));
+  if (gIdx < 0) return false;
 
-  // Rule 1: moving up or down into a different row always lands on that row's first item
-  // (or its marked entry item, such as the selected season), never on whatever sits closest sideways.
-  // Grids and on-screen keyboards keep the column instead, because there the column is the point.
-  if (dir === 'up' || dir === 'down') {
-    const b: HTMLElement = best;
-    const row = b.dataset.rowId;
-    const zone = b.dataset.zone;
-    if (row && row !== curRow && zone !== 'grid' && zone !== 'modal' && zone !== 'rail' && !row.startsWith('kbd')) {
-      const inRow = candidates.filter((c) => c.dataset.rowId === row);
-      best = inRow.find((c) => c.dataset.entry === 'true') ?? inRow[0] ?? best;
+  const group = groups[gIdx];
+  const curRow = group.rowId;
+  const idx = group.els.indexOf(current);
+
+  if (dir === 'right') {
+    if (idx + 1 < group.els.length) {
+      return focusElement(group.els[idx + 1]);
     }
-  }
-  // Rule 2: Left from the first item of a row goes to the first tab, not the nearest one.
-  if (dir === 'left' && (best as HTMLElement).dataset.zone === 'rail') {
-    best = candidates.find((c) => c.dataset.zone === 'rail') ?? best;
+    if (curRow === 'anime-seasons') {
+      const yrs = groups.find((g) => g.rowId === 'anime-years');
+      if (yrs?.els.length) return focusElement(yrs.els[0]);
+    }
+    return false;
   }
 
-  best.focus({ preventScroll: true });
-  best.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
-  return true;
+  if (dir === 'left') {
+    if (idx > 0) {
+      return focusElement(group.els[idx - 1]);
+    }
+    if (curRow === 'anime-years') {
+      const seasons = groups.find((g) => g.rowId === 'anime-seasons');
+      if (seasons?.els.length) return focusElement(seasons.els[seasons.els.length - 1]);
+    }
+    if (kbd.length) return focusElement(kbd[0]);
+    if (!inModal && rail.length) return focusElement(rail[0]);
+    return false;
+  }
+
+  // Vertical stepping inside multi-row grids / wrapped chip rows
+  const vRows = clusterVisualRows(group.els);
+  const rIdx = vRows.findIndex((r) => r.includes(current));
+  const cIdx = rIdx >= 0 ? vRows[rIdx].indexOf(current) : 0;
+
+  if (dir === 'down') {
+    if (rIdx >= 0 && rIdx + 1 < vRows.length) {
+      const nextRow = vRows[rIdx + 1];
+      return focusElement(nextRow[Math.min(cIdx, nextRow.length - 1)]);
+    }
+    if (curRow === 'anime-seasons' || curRow === 'anime-years') {
+      const grid = groups.find((g) => g.rowId === 'anime-season-grid');
+      if (grid?.els.length) return focusElement(grid.els[0]);
+    }
+    const curTop = current.getBoundingClientRect().top;
+    for (let k = gIdx + 1; k < groups.length; k += 1) {
+      const target = groups[k];
+      if (!target.els.length) continue;
+      const tTop = target.els[0].getBoundingClientRect().top;
+      if (tTop >= curTop - 4 && Math.abs(tTop - curTop) >= 24) {
+        return focusElement(pickGroupEntry(target.rowId, target.els));
+      }
+    }
+    return false;
+  }
+
+  if (dir === 'up') {
+    if (rIdx > 0) {
+      const prevRow = vRows[rIdx - 1];
+      return focusElement(prevRow[Math.min(cIdx, prevRow.length - 1)]);
+    }
+    if (curRow === 'anime-years') {
+      const mode = groups.find((g) => g.rowId === 'anime-mode');
+      if (mode?.els.length) return focusElement(mode.els[0]);
+    }
+    const curTop = current.getBoundingClientRect().top;
+    for (let k = gIdx - 1; k >= 0; k -= 1) {
+      const target = groups[k];
+      if (!target.els.length) continue;
+      const tTop = target.els[0].getBoundingClientRect().top;
+      if (tTop <= curTop + 4 && Math.abs(tTop - curTop) >= 24) {
+        return focusElement(pickGroupEntry(target.rowId, target.els));
+      }
+    }
+    return false;
+  }
+
+  return false;
 }
 
 export function TvCursorProvider({ children }: { children: React.ReactNode }) {

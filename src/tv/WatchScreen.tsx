@@ -949,6 +949,9 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                             <button
                               key={ep.id}
                               type="button"
+                              data-focusable="true"
+                              data-row-id="wm-tv-eps"
+                              data-zone="modal"
                               onClick={() => {
                                 setMenuOpen(false);
                                 nav.replace({
@@ -963,7 +966,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                                   episodeName: ep.name,
                                 });
                               }}
-                              className={`shrink-0 w-[168px] text-left rounded-lg overflow-hidden transition-colors cursor-pointer ${
+                              className={`shrink-0 w-[168px] text-left rounded-lg overflow-hidden transition-colors cursor-pointer outline-none focus:ring-2 focus:ring-white ${
                                 activeEp
                                   ? 'bg-[var(--lt-accent-muted)] ring-2 ring-[var(--lt-accent)]'
                                   : 'bg-white/[0.06] ring-1 ring-white/[0.09] hover:bg-white/[0.12]'

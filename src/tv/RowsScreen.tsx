@@ -466,9 +466,27 @@ export function Hero({
   );
 }
 
-function QuickHubStrip({ onOpenHub }: { onOpenHub: (target: HubTarget) => void }) {
+function QuickHubStrip({
+  onOpenHub,
+  onSurprise,
+}: {
+  onOpenHub: (target: HubTarget) => void;
+  onSurprise?: () => void;
+}) {
   return (
     <div className="px-7 pt-2 pb-1 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
+      {onSurprise ? (
+        <Focusable
+          rowId="home-hubs"
+          zone="row"
+          grow={1.03}
+          onPress={onSurprise}
+          className="h-8 px-3.5 rounded-full bg-[var(--lt-accent-muted)] ring-1 ring-[var(--lt-accent-border)] text-[var(--lt-accent)] text-[12px] font-semibold whitespace-nowrap shrink-0 flex items-center justify-center transition-colors duration-150"
+          focusedClassName="!bg-[var(--lt-accent)] !text-[#08090d] !ring-2 !ring-white"
+        >
+          <span>Surprise Me</span>
+        </Focusable>
+      ) : null}
       {HOME_HUBS.map((hub) => (
         <Focusable
           key={hub.id}
@@ -482,6 +500,128 @@ function QuickHubStrip({ onOpenHub }: { onOpenHub: (target: HubTarget) => void }
           <span>{hub.label}</span>
         </Focusable>
       ))}
+    </div>
+  );
+}
+
+function SurpriseModal({
+  item,
+  onClose,
+  onReroll,
+}: {
+  item: TvItem | null;
+  onClose: () => void;
+  onReroll: () => void;
+}) {
+  const nav = useNav();
+
+  useBackHandler(() => {
+    if (!item) return false;
+    onClose();
+    return true;
+  }, true);
+
+  if (!item) return null;
+
+  const play = () => {
+    onClose();
+    if (item.resume || item.kind === 'movie') {
+      nav.open({
+        name: 'watch',
+        kind: item.kind,
+        id: item.id,
+        title: item.title,
+        poster: item.poster,
+        backdrop: item.backdrop,
+        season: item.resume?.season,
+        episode: item.resume?.episode,
+      });
+    } else {
+      nav.open({ name: 'title', kind: item.kind, id: item.id });
+    }
+  };
+
+  const details = () => {
+    onClose();
+    nav.open({ name: 'title', kind: item.kind, id: item.id });
+  };
+
+  return (
+    <div
+      data-focus-trap="true"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/82 flex items-center justify-center p-6"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[460px] rounded-2xl overflow-hidden bg-[var(--lt-bg-surface)] ring-1 ring-white/15 shadow-2xl"
+      >
+        {item.backdrop ? (
+          <div className="relative h-[160px] bg-[#0c0e14] overflow-hidden">
+            <img
+              src={item.backdrop}
+              alt={item.title}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover object-top"
+            />
+            <FadeBottom height={90} />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close surprise pick"
+              className="absolute top-3 right-3 w-7 h-7 rounded-full bg-black/75 hover:bg-white/20 text-white text-sm flex items-center justify-center cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
+        ) : null}
+
+        <div className="p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[var(--lt-accent)] mb-1">
+                Tonight’s Pick
+              </div>
+              <div className="font-display text-white text-[20px] font-extrabold leading-tight line-clamp-2">
+                {item.title}
+              </div>
+              <div className="mt-1">
+                <Meta item={item} />
+              </div>
+            </div>
+            {!item.backdrop ? (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close surprise pick"
+                className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white/[0.16] text-white text-sm flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+
+          {item.overview ? (
+            <p className="text-[#c8cdd6] text-[12.5px] leading-[1.55] mt-2.5 line-clamp-3">
+              {item.overview}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap items-center mt-4">
+            <Button
+              small
+              primary
+              preferred
+              zone="modal"
+              rowId="surp-actions"
+              label={item.kind === 'movie' ? '▶  Watch Now' : '▶  Open & Play'}
+              onPress={play}
+            />
+            <Button small zone="modal" rowId="surp-actions" label="Details" onPress={details} />
+            <Button small zone="modal" rowId="surp-actions" label="Pick Another" onPress={onReroll} />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -682,9 +822,27 @@ export function RowsScreen({
   const [activeRowId, setActiveRowId] = React.useState<string | null>(null);
   const [restore, setRestore] = React.useState<string | 'default' | null>(null);
   const [actionTarget, setActionTarget] = React.useState<ActionTarget | null>(null);
+  const [surpriseItem, setSurpriseItem] = React.useState<TvItem | null>(null);
   const [localRefresh, setLocalRefresh] = React.useState(0);
   const restoreRef = React.useRef<typeof restore>(null);
   restoreRef.current = restore;
+
+  const pickSurprise = React.useCallback(() => {
+    const pool = new Map<string, TvItem>();
+    for (const row of rows) {
+      if (row.id === 'continue' || row.id === 'list') continue;
+      for (const it of loaded[row.id] ?? []) {
+        if (!pool.has(it.key)) pool.set(it.key, it);
+      }
+    }
+    const list = Array.from(pool.values());
+    if (!list.length) return;
+    const candidates = surpriseItem && list.length > 1
+      ? list.filter((x) => x.key !== surpriseItem.key)
+      : list;
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    setSurpriseItem(chosen);
+  }, [loaded, rows, surpriseItem]);
 
   React.useEffect(() => {
     if (!active) {
@@ -720,7 +878,9 @@ export function RowsScreen({
       {/* Scrollable container lets the Hero glide away so browsing shows 2-3 full rows */}
       <div className="h-full w-full overflow-y-auto no-scrollbar pb-10">
         <Hero bus={bus} initial={firstItem} pool={heroPool} rotate={active} />
-        {scope === 'home' && onOpenHub ? <QuickHubStrip onOpenHub={onOpenHub} /> : null}
+        {scope === 'home' && onOpenHub ? (
+          <QuickHubStrip onOpenHub={onOpenHub} onSurprise={pickSurprise} />
+        ) : null}
         {rows.map((row) => (
           <PosterRow
             key={row.id}
@@ -743,6 +903,11 @@ export function RowsScreen({
         target={actionTarget}
         onClose={() => setActionTarget(null)}
         onListChanged={() => setLocalRefresh((n) => n + 1)}
+      />
+      <SurpriseModal
+        item={surpriseItem}
+        onClose={() => setSurpriseItem(null)}
+        onReroll={pickSurprise}
       />
     </div>
   );
