@@ -93,6 +93,9 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
   const [reportOpen, setReportOpen] = React.useState(false);
   const [drawerTab, setDrawerTab] = React.useState<'controls' | 'episodes'>('controls');
   const [drawerSeason, setDrawerSeason] = React.useState<number | undefined>(seasonNum);
+  const [sleepMinutes, setSleepMinutes] = React.useState<0 | 15 | 30 | 60>(0);
+  const [sleepEndAt, setSleepEndAt] = React.useState<number | null>(null);
+  const [sleepMinsLeft, setSleepMinsLeft] = React.useState<number | null>(null);
 
   React.useEffect(() => {
     setDrawerSeason(seasonNum);
@@ -101,6 +104,31 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
   React.useEffect(() => {
     if (!menuOpen) setDrawerTab('controls');
   }, [menuOpen]);
+
+  React.useEffect(() => {
+    if (sleepEndAt === null) {
+      setSleepMinsLeft(null);
+      return;
+    }
+    const updateLeft = () => {
+      const ms = sleepEndAt - Date.now();
+      if (ms <= 0) {
+        setSleepEndAt(null);
+        setSleepMinutes(0);
+        setSleepMinsLeft(null);
+        setMenuOpen(false);
+        setToast('Sleep timer ended');
+        void persistRef.current().finally(() => {
+          setTimeout(() => nav.back(), 600);
+        });
+        return;
+      }
+      setSleepMinsLeft(Math.max(1, Math.ceil(ms / 60_000)));
+    };
+    updateLeft();
+    const idTimer = setInterval(updateLeft, 15_000);
+    return () => clearInterval(idTimer);
+  }, [sleepEndAt, nav]);
 
   const audio: AnimeAudio = titleAudio ?? globalAudio;
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
@@ -1152,6 +1180,33 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                           label={lang.label}
                           selected={prefs.subtitleLang === lang.id}
                           onPress={() => handleSubtitleChange(lang.id)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">
+                      Sleep timer{sleepMinsLeft ? ` · ${sleepMinsLeft}m left` : ''}
+                    </div>
+                    <div className="flex flex-wrap">
+                      {([0, 15, 30, 60] as const).map((mins) => (
+                        <Chip
+                          key={mins}
+                          rowId="wm-sleep"
+                          zone="modal"
+                          label={mins === 0 ? 'Off' : `${mins}m`}
+                          selected={sleepMinutes === mins}
+                          onPress={() => {
+                            setSleepMinutes(mins);
+                            if (mins === 0) {
+                              setSleepEndAt(null);
+                              say('Sleep timer off');
+                            } else {
+                              setSleepEndAt(Date.now() + mins * 60_000);
+                              say(`Sleep timer set for ${mins} min`);
+                            }
+                          }}
                         />
                       ))}
                     </div>

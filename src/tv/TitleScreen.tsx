@@ -15,6 +15,10 @@ import {
   useTrailer,
 } from './data';
 import { getContinueWatching } from '../features/progress/storage';
+import {
+  updatePlaybackPrefs,
+  usePlaybackPrefs,
+} from '../features/player/subtitle-audio-pref';
 import type { ContinueWatchingRecord } from '../features/progress/types';
 import { isInWatchlist, toggleWatchlist } from '../services/storage/watchlist';
 import { getPosterUrl, getStillUrl } from '../services/media-api/helpers';
@@ -32,6 +36,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
   const more = useMoreLike(kind, id);
   const cast = useCast(kind, id);
 
+  const prefs = usePlaybackPrefs();
   const [record, setRecord] = React.useState<ContinueWatchingRecord | null | undefined>(undefined);
   const [inList, setInList] = React.useState(false);
   const [season, setSeason] = React.useState<number | undefined>(undefined);
@@ -39,29 +44,43 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
   const [logoFailed, setLogoFailed] = React.useState(false);
   const [showPreview, setShowPreview] = React.useState(false);
   const [previewReady, setPreviewReady] = React.useState(false);
-  const [muted, setMuted] = React.useState(false);
+  const [scrolledPast, setScrolledPast] = React.useState(false);
+  const [muted, setMuted] = React.useState(!prefs.previewSoundOn);
+  const initialMuteRef = React.useRef(!prefs.previewSoundOn);
+  const previewSoundOnRef = React.useRef(prefs.previewSoundOn);
+  previewSoundOnRef.current = prefs.previewSoundOn;
   const previewRef = React.useRef<HTMLIFrameElement>(null);
 
   const trailerKey = trailer.data ?? null;
 
   React.useEffect(() => {
+    const startMuted = !previewSoundOnRef.current;
+    initialMuteRef.current = startMuted;
     setLogoFailed(false);
     setShowPreview(false);
     setPreviewReady(false);
-    setMuted(false);
+    setScrolledPast(false);
+    setMuted(startMuted);
   }, [kind, id]);
 
   React.useEffect(() => {
-    if (!trailerKey || kind === 'mal') return;
+    if (!trailerKey || kind === 'mal' || scrolledPast) {
+      setShowPreview(false);
+      setPreviewReady(false);
+      return;
+    }
+    initialMuteRef.current = !previewSoundOnRef.current;
+    setMuted(!previewSoundOnRef.current);
     setShowPreview(false);
     setPreviewReady(false);
     const t = setTimeout(() => setShowPreview(true), 2000);
     return () => clearTimeout(t);
-  }, [trailerKey, kind, id]);
+  }, [trailerKey, kind, id, scrolledPast]);
 
   const toggleMute = React.useCallback(() => {
     setMuted((prev) => {
       const next = !prev;
+      updatePlaybackPrefs({ previewSoundOn: !next });
       try {
         previewRef.current?.contentWindow?.postMessage(
           JSON.stringify({ event: 'command', func: next ? 'mute' : 'unMute', args: [] }),
@@ -245,11 +264,11 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
             }`}
           />
         ) : null}
-        {showPreview && trailerKey && kind !== 'mal' ? (
+        {showPreview && !scrolledPast && trailerKey && kind !== 'mal' ? (
           <iframe
             ref={previewRef}
             key={`prev:${trailerKey}`}
-            src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&mute=0&loop=1&playlist=${trailerKey}&controls=0&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3&disablekb=1&enablejsapi=1`}
+            src={`https://www.youtube.com/embed/${trailerKey}?autoplay=1&mute=${initialMuteRef.current ? 1 : 0}&loop=1&playlist=${trailerKey}&controls=0&modestbranding=1&rel=0&playsinline=1&iv_load_policy=3&disablekb=1&enablejsapi=1`}
             title={`${info.title} preview`}
             allow="autoplay; encrypted-media"
             onLoad={() => setPreviewReady(true)}
@@ -262,7 +281,14 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
       </div>
       <Scrim />
 
-      <div className="relative z-10 h-full w-full overflow-y-auto no-scrollbar px-8 pt-5 pb-12">
+      <div
+        onScroll={(e) => {
+          const y = e.currentTarget.scrollTop;
+          if (!scrolledPast && y > 180) setScrolledPast(true);
+          else if (scrolledPast && y < 40) setScrolledPast(false);
+        }}
+        className="relative z-10 h-full w-full overflow-y-auto no-scrollbar px-8 pt-5 pb-12"
+      >
         <div className="mb-[13vh] flex items-center justify-between">
           <Button small rowId="title-back" label="← Back" onPress={() => nav.back()} />
           {showPreview && trailerKey && kind !== 'mal' ? (

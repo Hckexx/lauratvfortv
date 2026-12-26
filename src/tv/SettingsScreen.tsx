@@ -1,7 +1,7 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Button, Chip } from './components';
-import { useTvCursor } from './focus';
+import { Focusable, useTvCursor } from './focus';
 import { hasNativeKeys, setKeyDiagnostics, subscribeRawKeys } from './keys';
 import { installedVersion, fetchLatestTvRelease, type TvRelease } from './update';
 import { playIntroChime } from './LaunchSplash';
@@ -24,7 +24,11 @@ import { providers } from '../services/media-api/providers';
 import { clearSearchHistory } from '../features/search/search-history';
 import { continueWatchingKey, getContinueWatching } from '../features/progress/storage';
 import { getWatchlist, watchlistKey } from '../services/storage/watchlist';
-import { useProfiles } from '../features/profile/profiles';
+import {
+  DEFAULT_PROFILE_ID,
+  PROFILE_COLORS,
+  useProfiles,
+} from '../features/profile/profiles';
 import {
   saveThemePreset,
   THEME_PRESETS,
@@ -86,7 +90,14 @@ export function SettingsScreen({
   const inbox = useInbox();
   const cursor = useTvCursor();
   const sync = useSync();
-  const { profiles, active: activeProfile, switchProfile, renameProfile } = useProfiles();
+  const {
+    profiles,
+    active: activeProfile,
+    switchProfile,
+    renameProfile,
+    updateProfileColor,
+    deleteProfile,
+  } = useProfiles();
   const [syncInput, setSyncInput] = React.useState('');
   const [syncBusy, setSyncBusy] = React.useState(false);
   const [syncError, setSyncError] = React.useState('');
@@ -103,6 +114,7 @@ export function SettingsScreen({
   };
 
   const [profileNameInput, setProfileNameInput] = React.useState(activeProfile.name);
+  const [confirmDeleteProfile, setConfirmDeleteProfile] = React.useState(false);
   const [nameInput, setNameInput] = React.useState(displayName);
   const [counts, setCounts] = React.useState({ cw: 0, list: 0 });
   const [confirm, setConfirm] = React.useState<'continue' | 'list' | 'search' | null>(null);
@@ -113,6 +125,7 @@ export function SettingsScreen({
 
   React.useEffect(() => {
     setProfileNameInput(activeProfile.name);
+    setConfirmDeleteProfile(false);
   }, [activeProfile.id, activeProfile.name]);
 
   React.useEffect(() => {
@@ -245,6 +258,62 @@ export function SettingsScreen({
             />
           </div>
         </Row>
+
+        <Row
+          label="Avatar color"
+          hint={`Pick the medallion color for “${activeProfile.name}”.`}
+        >
+          <div className="flex flex-wrap items-center gap-2.5">
+            {PROFILE_COLORS.map((hex) => {
+              const selected = activeProfile.color.toLowerCase() === hex.toLowerCase();
+              return (
+                <Focusable
+                  key={hex}
+                  rowId="set-profile-color"
+                  grow={1.12}
+                  onPress={() => {
+                    if (updateProfileColor(activeProfile.id, hex)) {
+                      setDone(`Avatar color updated for ${activeProfile.name}.`);
+                    }
+                  }}
+                  title={`Set color ${hex}`}
+                  className={`w-7 h-7 rounded-full transition-shadow ${
+                    selected ? 'ring-2 ring-white ring-offset-2 ring-offset-[var(--lt-bg-base)]' : 'opacity-80'
+                  }`}
+                  focusedClassName="!ring-2 !ring-white !opacity-100"
+                >
+                  <span
+                    className="block w-full h-full rounded-full"
+                    style={{ backgroundColor: hex }}
+                  />
+                </Focusable>
+              );
+            })}
+          </div>
+        </Row>
+
+        {activeProfile.id !== DEFAULT_PROFILE_ID ? (
+          <Row
+            label="Delete profile"
+            hint={`Removes “${activeProfile.name}” and its local Continue Watching and My List on this TV.`}
+          >
+            <Button
+              small
+              rowId="set-profile-delete"
+              label={confirmDeleteProfile ? 'Confirm delete' : `Delete ${activeProfile.name}`}
+              onPress={() => {
+                if (!confirmDeleteProfile) {
+                  setConfirmDeleteProfile(true);
+                  return;
+                }
+                const oldName = activeProfile.name;
+                deleteProfile(activeProfile.id);
+                setConfirmDeleteProfile(false);
+                setDone(`Deleted profile “${oldName}”.`);
+              }}
+            />
+          </Row>
+        ) : null}
 
         <Row
           label="Appearance theme"
@@ -469,6 +538,24 @@ export function SettingsScreen({
             onPress={() => updatePlaybackPrefs({ introChime: false })}
           />
           <Button small rowId="set-chime" label="Test" onPress={() => playIntroChime()} />
+        </Row>
+
+        <Row
+          label="Trailer preview sound"
+          hint="Default audio state when a movie or show banner preview starts playing."
+        >
+          <Chip
+            rowId="set-preview-sound"
+            label="On"
+            selected={prefs.previewSoundOn}
+            onPress={() => updatePlaybackPrefs({ previewSoundOn: true })}
+          />
+          <Chip
+            rowId="set-preview-sound"
+            label="Off"
+            selected={!prefs.previewSoundOn}
+            onPress={() => updatePlaybackPrefs({ previewSoundOn: false })}
+          />
         </Row>
 
         <Row

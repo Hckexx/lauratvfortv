@@ -146,6 +146,21 @@ export function renameProfile(id: string, rawName: string): boolean {
   return true;
 }
 
+export function updateProfileColor(id: string, color: string): boolean {
+  if (!color.startsWith('#')) return false;
+  let changed = false;
+  profiles = profiles.map((p) => {
+    if (p.id !== id) return p;
+    if (p.color === color) return p;
+    changed = true;
+    return { ...p, color };
+  });
+  if (!changed) return false;
+  emit();
+  void AsyncStorage.setItem(PROFILES_KEY, JSON.stringify(profiles)).catch(() => {});
+  return true;
+}
+
 export function deleteProfile(id: string) {
   if (id === DEFAULT_PROFILE_ID) return;
   const next = profiles.filter((p) => p.id !== id);
@@ -185,6 +200,7 @@ export function useProfiles() {
       switchProfile,
       createProfile,
       renameProfile,
+      updateProfileColor,
       deleteProfile,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

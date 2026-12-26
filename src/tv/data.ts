@@ -161,10 +161,33 @@ export const newEpisodesRow: RowDef = {
   },
 };
 
+/** Recommendations based on your most recently watched movie or series (hidden when history is empty). */
+export const becauseRow: RowDef = {
+  id: 'because',
+  title: 'Because you watched',
+  volatile: true,
+  load: async () => {
+    const cw = await getContinueWatching();
+    const recent = cw.find((r) => r.mediaType === 'movie' || r.mediaType === 'tv');
+    if (!recent) return [];
+    const seen = new Set(cw.map((r) => `${r.mediaType}:${r.mediaId}`));
+    try {
+      const recs =
+        recent.mediaType === 'movie'
+          ? media(await fetchSimilarMovies(recent.mediaId), 'movie')
+          : media(await fetchSimilarTVShows(recent.mediaId), 'tv');
+      return recs.filter((it) => it.poster && !seen.has(it.key)).slice(0, 16);
+    } catch {
+      return [];
+    }
+  },
+};
+
 // Home combines core trending rows + mobile curated mood categories
 export const HOME_ROWS: RowDef[] = [
   continueRow,
   newEpisodesRow,
+  becauseRow,
   { id: 'trend-movies', title: 'Trending movies', load: async () => media(await fetchTrendingMovies(), 'movie') },
   { id: 'trend-tv', title: 'Trending series', load: async () => media(await fetchTrendingTVShows(), 'tv') },
   { id: 'airing-anime', title: 'Anime airing now', load: animeList('airing') },

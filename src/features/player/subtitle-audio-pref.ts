@@ -21,6 +21,7 @@ export type PlaybackPrefs = {
   cursorSpeedV?: number;
   screensaverMinutes: ScreensaverIdleMinutes;
   introChime: boolean;
+  previewSoundOn: boolean;
 };
 
 export const SUBTITLE_LANGUAGES: { id: SubtitleLang; label: string }[] = [
@@ -42,6 +43,7 @@ const DEFAULT_PREFS: PlaybackPrefs = {
   cursorSpeedV: 2,
   screensaverMinutes: 3,
   introChime: true,
+  previewSoundOn: true,
 };
 
 let prefs: PlaybackPrefs = DEFAULT_PREFS;
