@@ -2,7 +2,7 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Chip } from './components';
 import { claimMenuKey, setSpatialNavigationPaused, useTvCursor } from './focus';
-import { orderByHealth, reportServer } from '../features/player/shared-health';
+import { reportServer } from '../features/player/shared-health';
 import { useRemoteKeys } from './keys';
 import { nativeTap } from './native-input';
 import { useBackHandler, useNav, type Route } from './nav';
@@ -17,7 +17,6 @@ import {
   getServerHealthStatus,
   recordServerFailure,
   recordServerSuccess,
-  sortProvidersByHealth,
   useServerHealth,
 } from '../features/player/server-health';
 import {
@@ -55,6 +54,8 @@ function formatTime(sec?: number): string {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
+const RETIRED_SERVERS = new Set<string>(["poseidon", "zeus", "hades"]);
+
 export function WatchScreen({ route }: { route: WatchRoute }) {
   const nav = useNav();
   const tvCursor = useTvCursor();
@@ -69,10 +70,11 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
 
   const serverList = React.useMemo(() => {
     const all = applyProviderConfig(kind === 'mal' ? animeProviders : providers, remote);
-    const tvSafe = all.filter((p) => p.id !== 'vidbolt');
+    const tvSafe = all.filter((p) => p.id !== 'vidbolt' && !RETIRED_SERVERS.has(p.id));
     const base = tvSafe.length ? tvSafe : all;
-    return orderByHealth(sortProvidersByHealth(base, health));
-  }, [kind, remote, health]);
+    // Fixed order: a slow server must never reshuffle the list under the viewer.
+    return base;
+  }, [kind, remote]);
 
   const [activeId, setActiveId] = React.useState<ProviderId>(serverList[0].id);
   const [titleAudio, setTitleAudio] = React.useState<AnimeAudio | null>(null);

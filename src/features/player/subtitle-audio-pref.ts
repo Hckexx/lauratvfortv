@@ -38,7 +38,7 @@ const DEFAULT_PREFS: PlaybackPrefs = {
   ccEnabled: true,
   subtitleLang: 'en',
   autoPlayNext: true,
-  autoFailover: true,
+  autoFailover: false,
   cursorSpeed: 'normal',
   cursorSpeedV: 2,
   screensaverMinutes: 3,

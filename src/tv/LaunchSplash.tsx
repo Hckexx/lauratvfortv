@@ -123,6 +123,8 @@ export function LaunchSplash({
   const [name, setName] = React.useState('');
   const [color, setColor] = React.useState<string>(PROFILE_COLORS[1]);
   const chimedRef = React.useRef(false);
+  const profileCountRef = React.useRef(profiles.length);
+  profileCountRef.current = profiles.length;
 
   const advanceToProfiles = React.useCallback(() => {
     setSplashFading(true);
@@ -162,6 +164,11 @@ export function LaunchSplash({
       onEnter();
     }, 280);
   }, [onEnter]);
+
+  // Only one profile on this TV: nobody to choose between, so go straight in.
+  React.useEffect(() => {
+    if (phase === 'profiles' && profileCountRef.current <= 1 && !adding) enterApp();
+  }, [phase, adding, enterApp]);
 
   const pick = (id: string) => {
     switchProfile(id);
