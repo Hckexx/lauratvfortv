@@ -8,6 +8,7 @@ import { nativeTap } from './native-input';
 import { useBackHandler, useNav, type Route } from './nav';
 import { useAnime, useSeason, useShow } from './data';
 import { animeProviders, providers } from '../services/media-api/providers';
+import { getStillUrl } from '../services/media-api/helpers';
 import { fetchAnimeTmdb } from '../services/jikan';
 import { applyProviderConfig, useRemoteConfig } from '../features/config/remote-config';
 import { useAnimeAudio } from '../features/player/audio-pref';
@@ -90,6 +91,16 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
   const [upNextSec, setUpNextSec] = React.useState<number | null>(null);
   const [upNextCancelled, setUpNextCancelled] = React.useState(false);
   const [reportOpen, setReportOpen] = React.useState(false);
+  const [drawerTab, setDrawerTab] = React.useState<'controls' | 'episodes'>('controls');
+  const [drawerSeason, setDrawerSeason] = React.useState<number | undefined>(seasonNum);
+
+  React.useEffect(() => {
+    setDrawerSeason(seasonNum);
+  }, [seasonNum]);
+
+  React.useEffect(() => {
+    if (!menuOpen) setDrawerTab('controls');
+  }, [menuOpen]);
 
   const audio: AnimeAudio = titleAudio ?? globalAudio;
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
@@ -182,6 +193,26 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
   const anime = useAnime(id, kind === 'mal');
   const show = useShow(id, kind === 'tv');
   const seasonData = useSeason(id, seasonNum, kind === 'tv');
+  const browsedSeasonData = useSeason(
+    id,
+    drawerSeason,
+    kind === 'tv' &&
+      menuOpen &&
+      drawerTab === 'episodes' &&
+      drawerSeason !== undefined &&
+      drawerSeason !== seasonNum,
+  );
+  const drawerEpisodes =
+    drawerSeason === seasonNum ? seasonData.data?.episodes ?? [] : browsedSeasonData.data?.episodes ?? [];
+  const drawerSeasons = React.useMemo(
+    () =>
+      (show.data?.seasons ?? []).filter(
+        (s) => s.episode_count > 0 || s.season_number >= 1,
+      ),
+    [show.data?.seasons],
+  );
+  const animeTotalEps = kind === 'mal' ? anime.data?.episodes ?? 0 : 0;
+  const hasEpisodesTab = (kind === 'tv' && drawerSeasons.length > 0) || (kind === 'mal' && animeTotalEps > 1);
 
   const next = React.useMemo(() => {
     if (kind === 'mal') {
@@ -774,7 +805,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
       {upNextSec !== null && next ? (
         <div
           data-focus-trap="true"
-          className="absolute right-6 bottom-6 z-40 w-[288px] rounded-lg bg-[#0d1017]/95 backdrop-blur-md ring-1 ring-white/14 p-4 shadow-2xl"
+          className="absolute right-6 bottom-6 z-40 w-[288px] rounded-lg bg-[#0d1017]/96 ring-1 ring-white/14 p-4 shadow-2xl"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold text-[var(--lt-accent)] mb-1">
             <span>Up Next</span>
@@ -816,19 +847,61 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
 
       {/* Sleek Cinema Bottom Control Drawer (D-pad Up / Down / Menu) */}
       {menuOpen ? (
-        <div
-          data-focus-trap="true"
-          className="absolute left-0 right-0 bottom-0 z-30 px-8 pt-16 pb-5 bg-gradient-to-t from-[#06070a] via-[#06070a]/95 to-transparent"
-        >
-          <div className="flex items-end justify-between gap-6 mb-3">
-            <div className="min-w-0">
-              <div className="font-display text-white text-[18px] font-bold leading-tight truncate drop-shadow">{title}</div>
-              {subtitle ? <div className="text-white/60 text-[12px] truncate">{subtitle}</div> : null}
+        <>
+          <div
+            data-cursor-dismiss="true"
+            onClick={() => setMenuOpen(false)}
+            className="absolute inset-0 z-20 bg-black/35"
+          />
+          <div
+            data-focus-trap="true"
+            className="absolute left-0 right-0 bottom-0 z-30 px-8 pt-12 pb-5 bg-gradient-to-t from-[#06070a] via-[#06070a]/96 to-transparent max-h-[72vh] flex flex-col"
+          >
+            <div className="flex items-center justify-between gap-4 mb-3 shrink-0">
+              <div className="min-w-0">
+                <div className="font-display text-white text-[17.5px] font-bold leading-tight truncate drop-shadow">{title}</div>
+                {subtitle ? <div className="text-white/60 text-[12px] truncate">{subtitle}</div> : null}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {hasEpisodesTab ? (
+                  <div className="flex items-center gap-1 mr-1">
+                    <button
+                      type="button"
+                      onClick={() => setDrawerTab('controls')}
+                      className={`h-7 px-3 rounded-full text-[11.5px] font-semibold transition-colors cursor-pointer ${
+                        drawerTab === 'controls'
+                          ? 'bg-[var(--lt-accent)] text-[#08090d]'
+                          : 'bg-white/[0.08] text-[#d1d5db] hover:bg-white/[0.16]'
+                      }`}
+                    >
+                      Controls
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDrawerTab('episodes')}
+                      className={`h-7 px-3 rounded-full text-[11.5px] font-semibold transition-colors cursor-pointer ${
+                        drawerTab === 'episodes'
+                          ? 'bg-[var(--lt-accent)] text-[#08090d]'
+                          : 'bg-white/[0.08] text-[#d1d5db] hover:bg-white/[0.16]'
+                      }`}
+                    >
+                      Episodes
+                    </button>
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen(false)}
+                  aria-label="Close player menu"
+                  className="h-7 px-2.5 rounded-full bg-white/[0.1] hover:bg-white/[0.2] text-white text-[11.5px] font-semibold flex items-center gap-1 cursor-pointer"
+                >
+                  <span>×</span>
+                  <span>Close</span>
+                </button>
+              </div>
             </div>
-            <span className="text-[10.5px] text-white/45 shrink-0">Menu or Back to close</span>
-          </div>
-          {/* Live progress bar when native bridge reports ticks */}
-          {timeView && timeView.dur > 0 ? (
+            {/* Live progress bar when native bridge reports ticks */}
+            {drawerTab === 'controls' && timeView && timeView.dur > 0 ? (
             <div className="mb-3.5">
               <div className="flex items-center justify-between text-[11px] text-[#9ca3af] tabular-nums mb-1.5">
                 <span>{formatTime(timeView.pos)}</span>
@@ -848,158 +921,265 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
             </div>
           ) : null}
 
-          <div className="flex flex-wrap items-center">
-            <Button
-              small
-              primary
-              preferred={!(ended && next)}
-              rowId="wm-actions"
-              zone="modal"
-              label={paused ? '▶  Play' : '▶  Resume'}
-              onPress={() => {
-                if (paused) togglePlay();
-                setMenuOpen(false);
-              }}
-            />
-            <Button
-              small
-              rowId="wm-actions"
-              zone="modal"
-              label="‹‹  10s"
-              onPress={() => stepSeek(-1, 10)}
-            />
-            <Button
-              small
-              rowId="wm-actions"
-              zone="modal"
-              label="10s  ››"
-              onPress={() => stepSeek(1, 10)}
-            />
-            {next ? (
-              <Button
-                small
-                primary={ended}
-                preferred={ended}
-                rowId="wm-actions"
-                zone="modal"
-                label="Next Episode"
-                onPress={goNext}
-              />
-            ) : null}
-            <span aria-hidden="true" className="w-px h-6 bg-white/15 mx-2 mb-1.5" />
-            <Button
-              small
-              rowId="wm-actions"
-              zone="modal"
-              label="Cycle Subs"
-              onPress={() => {
-                sendCmd('subs');
-                setMenuOpen(false);
-              }}
-            />
-            <Button
-              small
-              rowId="wm-actions"
-              zone="modal"
-              label="Audio Track"
-              onPress={() => {
-                sendCmd('audio');
-                setMenuOpen(false);
-              }}
-            />
-            <span aria-hidden="true" className="w-px h-6 bg-white/15 mx-2 mb-1.5" />
-            <Button
-              small
-              rowId="wm-actions"
-              zone="modal"
-              label={tvCursor.enabled ? 'Pointer Off' : 'Pointer'}
-              onPress={() => {
-                setMenuOpen(false);
-                tvCursor.toggle();
-              }}
-            />
-            <Button small rowId="wm-actions" zone="modal" label="Reload" onPress={reload} />
-            <Button
-              small
-              rowId="wm-actions"
-              zone="modal"
-              label="Report"
-              onPress={() => {
-                setMenuOpen(false);
-                setReportOpen(true);
-              }}
-            />
-            <Button
-              small
-              rowId="wm-actions"
-              zone="modal"
-              label="Exit"
-              onPress={() => void persistRef.current().finally(() => nav.back())}
-            />
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-start gap-6">
-            <div>
-              <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Server</div>
-              <div className="flex flex-wrap">
-                {serverList.map((p) => {
-                  const st = getServerHealthStatus(health[p.id]);
-                  const sub = st.latencyLabel ? st.latencyLabel : st.status === 'unstable' ? 'Slow' : undefined;
-                  return (
-                    <Chip
-                      key={p.id}
-                      rowId="wm-servers"
+            {drawerTab === 'episodes' && hasEpisodesTab ? (
+              <div className="overflow-y-auto no-scrollbar pb-1">
+                {kind === 'tv' ? (
+                  <>
+                    <div className="flex overflow-x-auto no-scrollbar pb-2">
+                      {drawerSeasons.map((s) => (
+                        <Chip
+                          key={s.season_number}
+                          rowId="wm-seasons"
+                          zone="modal"
+                          label={s.season_number === 0 ? 'Specials' : `Season ${s.season_number}`}
+                          selected={drawerSeason === s.season_number}
+                          onPress={() => setDrawerSeason(s.season_number)}
+                        />
+                      ))}
+                    </div>
+                    {browsedSeasonData.isLoading && drawerSeason !== seasonNum ? (
+                      <div className="text-[#8b92a1] text-[12px] py-4">Loading episodes…</div>
+                    ) : (
+                      <div className="flex overflow-x-auto no-scrollbar gap-2.5 pb-1">
+                        {drawerEpisodes.map((ep) => {
+                          const activeEp =
+                            drawerSeason === seasonNum && ep.episode_number === episodeNum;
+                          const still = getStillUrl(ep.still_path);
+                          return (
+                            <button
+                              key={ep.id}
+                              type="button"
+                              onClick={() => {
+                                setMenuOpen(false);
+                                nav.replace({
+                                  name: 'watch',
+                                  kind: 'tv',
+                                  id,
+                                  title,
+                                  poster,
+                                  backdrop: route.backdrop,
+                                  season: drawerSeason ?? 1,
+                                  episode: ep.episode_number,
+                                  episodeName: ep.name,
+                                });
+                              }}
+                              className={`shrink-0 w-[168px] text-left rounded-lg overflow-hidden transition-colors cursor-pointer ${
+                                activeEp
+                                  ? 'bg-[var(--lt-accent-muted)] ring-2 ring-[var(--lt-accent)]'
+                                  : 'bg-white/[0.06] ring-1 ring-white/[0.09] hover:bg-white/[0.12]'
+                              }`}
+                            >
+                              <div className="w-full h-[86px] bg-[#12161f] overflow-hidden">
+                                {still ? (
+                                  <img
+                                    src={still}
+                                    alt={ep.name}
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer"
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : null}
+                              </div>
+                              <div className="p-2">
+                                <div className="text-[10.5px] font-semibold text-[var(--lt-accent)] tabular-nums">
+                                  Ep {ep.episode_number}
+                                  {activeEp ? ' · Playing' : ''}
+                                </div>
+                                <div className="text-[12px] font-medium text-white truncate">
+                                  {ep.name}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex flex-wrap max-h-[160px] overflow-y-auto no-scrollbar">
+                    {Array.from({ length: Math.min(animeTotalEps, 200) }, (_, i) => i + 1).map(
+                      (epNum) => (
+                        <Chip
+                          key={epNum}
+                          rowId="wm-anime-eps"
+                          zone="modal"
+                          label={`Ep ${epNum}`}
+                          selected={epNum === episodeNum}
+                          onPress={() => {
+                            setMenuOpen(false);
+                            nav.replace({
+                              name: 'watch',
+                              kind: 'mal',
+                              id,
+                              title,
+                              poster,
+                              backdrop: route.backdrop,
+                              episode: epNum,
+                            });
+                          }}
+                        />
+                      ),
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center">
+                  <Button
+                    small
+                    primary
+                    preferred={!(ended && next)}
+                    rowId="wm-actions"
+                    zone="modal"
+                    label={paused ? '▶  Play' : '▶  Resume'}
+                    onPress={() => {
+                      if (paused) togglePlay();
+                      setMenuOpen(false);
+                    }}
+                  />
+                  <Button
+                    small
+                    rowId="wm-actions"
+                    zone="modal"
+                    label="‹‹  10s"
+                    onPress={() => stepSeek(-1, 10)}
+                  />
+                  <Button
+                    small
+                    rowId="wm-actions"
+                    zone="modal"
+                    label="10s  ››"
+                    onPress={() => stepSeek(1, 10)}
+                  />
+                  {next ? (
+                    <Button
+                      small
+                      primary={ended}
+                      preferred={ended}
+                      rowId="wm-actions"
                       zone="modal"
-                      label={p.name}
-                      sublabel={sub}
-                      tone={st.status}
-                      selected={p.id === activeId}
-                      onPress={() => (p.id === activeId ? reload() : switchServer(p.id))}
+                      label="Next Episode"
+                      onPress={goNext}
                     />
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Subtitles</div>
-              <div className="flex flex-wrap">
-                {SUBTITLE_LANGUAGES.map((lang) => (
-                  <Chip
-                    key={lang.id}
-                    rowId="wm-subs"
+                  ) : null}
+                  <span aria-hidden="true" className="w-px h-6 bg-white/15 mx-2 mb-1.5" />
+                  <Button
+                    small
+                    rowId="wm-actions"
                     zone="modal"
-                    label={lang.label}
-                    selected={prefs.subtitleLang === lang.id}
-                    onPress={() => handleSubtitleChange(lang.id)}
+                    label="Cycle Subs"
+                    onPress={() => {
+                      sendCmd('subs');
+                      setMenuOpen(false);
+                    }}
                   />
-                ))}
-              </div>
-            </div>
-
-            {viaMal && activeId === 'iris' ? (
-              <div>
-                <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Audio</div>
-                <div className="flex flex-wrap">
-                  <Chip
-                    rowId="wm-audio"
+                  <Button
+                    small
+                    rowId="wm-actions"
                     zone="modal"
-                    label="Sub"
-                    selected={audio === 'sub'}
-                    onPress={() => handleTitleAudioChange('sub')}
+                    label="Audio Track"
+                    onPress={() => {
+                      sendCmd('audio');
+                      setMenuOpen(false);
+                    }}
                   />
-                  <Chip
-                    rowId="wm-audio"
+                  <span aria-hidden="true" className="w-px h-6 bg-white/15 mx-2 mb-1.5" />
+                  <Button
+                    small
+                    rowId="wm-actions"
                     zone="modal"
-                    label="Dub"
-                    selected={audio === 'dub'}
-                    onPress={() => handleTitleAudioChange('dub')}
+                    label={tvCursor.enabled ? 'Pointer Off' : 'Pointer'}
+                    onPress={() => {
+                      setMenuOpen(false);
+                      tvCursor.toggle();
+                    }}
+                  />
+                  <Button small rowId="wm-actions" zone="modal" label="Reload" onPress={reload} />
+                  <Button
+                    small
+                    rowId="wm-actions"
+                    zone="modal"
+                    label="Report"
+                    onPress={() => {
+                      setMenuOpen(false);
+                      setReportOpen(true);
+                    }}
+                  />
+                  <Button
+                    small
+                    rowId="wm-actions"
+                    zone="modal"
+                    label="Exit"
+                    onPress={() => void persistRef.current().finally(() => nav.back())}
                   />
                 </div>
-              </div>
-            ) : null}
+
+                <div className="mt-3 flex flex-wrap items-start gap-6">
+                  <div>
+                    <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Server</div>
+                    <div className="flex flex-wrap">
+                      {serverList.map((p) => {
+                        const st = getServerHealthStatus(health[p.id]);
+                        const sub = st.latencyLabel ? st.latencyLabel : st.status === 'unstable' ? 'Slow' : undefined;
+                        return (
+                          <Chip
+                            key={p.id}
+                            rowId="wm-servers"
+                            zone="modal"
+                            label={p.name}
+                            sublabel={sub}
+                            tone={st.status}
+                            selected={p.id === activeId}
+                            onPress={() => (p.id === activeId ? reload() : switchServer(p.id))}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Subtitles</div>
+                    <div className="flex flex-wrap">
+                      {SUBTITLE_LANGUAGES.map((lang) => (
+                        <Chip
+                          key={lang.id}
+                          rowId="wm-subs"
+                          zone="modal"
+                          label={lang.label}
+                          selected={prefs.subtitleLang === lang.id}
+                          onPress={() => handleSubtitleChange(lang.id)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {viaMal && activeId === 'iris' ? (
+                    <div>
+                      <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Audio</div>
+                      <div className="flex flex-wrap">
+                        <Chip
+                          rowId="wm-audio"
+                          zone="modal"
+                          label="Sub"
+                          selected={audio === 'sub'}
+                          onPress={() => handleTitleAudioChange('sub')}
+                        />
+                        <Chip
+                          rowId="wm-audio"
+                          zone="modal"
+                          label="Dub"
+                          selected={audio === 'dub'}
+                          onPress={() => handleTitleAudioChange('dub')}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </>
+            )}
           </div>
-        </div>
+        </>
       ) : null}
 
       {/* Quick Issue Report Modal */}

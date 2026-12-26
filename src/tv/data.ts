@@ -3,6 +3,7 @@ import {
   fetchMovieDetails, fetchTVDetails, fetchTVSeason,
   fetchSimilarMovies, fetchSimilarTVShows, fetchMovieCredits, fetchTVCredits,
   fetchMovieVideos, fetchTVVideos, getTrailerKey,
+  fetchMovieImages, fetchTVImages, getLogoUrl,
   fetchTrendingMovies, fetchPopularMovies, fetchTopRatedMovies, fetchNowPlayingMovies, fetchUpcomingMovies,
   fetchTrendingTVShows, fetchPopularTVShows, fetchTopRatedTVShows, fetchAiringTodayTV,
   fetchMoviesByGenre, fetchTVShowsByGenre,
@@ -49,6 +50,22 @@ export const useTrailer = (kind: 'movie' | 'tv' | 'mal', id: number) =>
     queryFn: async (): Promise<string | null> => {
       const vids = kind === 'movie' ? await fetchMovieVideos(id) : await fetchTVVideos(id);
       return getTrailerKey(vids);
+    },
+  });
+
+export const useTitleLogo = (kind: 'movie' | 'tv' | 'mal', id: number) =>
+  useQuery({
+    queryKey: ['logo', kind, id],
+    enabled: kind !== 'mal' && !!id,
+    staleTime: THIRTY_MIN * 2,
+    retry: 0,
+    queryFn: async (): Promise<string | null> => {
+      try {
+        const imgs = kind === 'movie' ? await fetchMovieImages(id) : await fetchTVImages(id);
+        return getLogoUrl(imgs?.logos);
+      } catch {
+        return null;
+      }
     },
   });
 

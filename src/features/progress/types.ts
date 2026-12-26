@@ -5,6 +5,7 @@ export type ContinueWatchingRecord = {
   mediaType: 'movie' | 'tv' | 'mal';
   title: string;
   posterPath: string | null;
+  backdropPath?: string | null;
   season?: number;
   episode?: number;
   episodeName?: string;

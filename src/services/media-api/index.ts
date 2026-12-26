@@ -12,6 +12,7 @@ export {
   fetchMovieVideos,
   fetchMovieGenres,
   fetchMoviesByGenre,
+  fetchMovieImages,
 } from './movies';
 
 export {
@@ -26,6 +27,7 @@ export {
   fetchTVSeason,
   fetchTVGenres,
   fetchTVShowsByGenre,
+  fetchTVImages,
 } from './tv';
 
 export {
@@ -40,6 +42,7 @@ export {
   getProfileUrl,
   getStillUrl,
   getTrailerKey,
+  getLogoUrl,
 } from './helpers';
 
 export {

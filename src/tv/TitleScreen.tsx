@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Chip, FadeBottom, MetaPills, Poster, Scrim, SectionTitle, Spinner } from './components';
+import { Button, Chip, FadeBottom, Meta, Poster, Scrim, SectionTitle, Spinner } from './components';
 import { Focusable } from './focus';
 import { useBackHandler, useNav } from './nav';
 import { tmdbBackdrop, type Kind } from './types';
@@ -11,6 +11,7 @@ import {
   useMovie,
   useSeason,
   useShow,
+  useTitleLogo,
   useTrailer,
 } from './data';
 import { getContinueWatching } from '../features/progress/storage';
@@ -27,6 +28,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
   const anime = useAnime(id, kind === 'mal');
   const animeEps = useAnimeEpisodes(id, kind === 'mal');
   const trailer = useTrailer(kind, id);
+  const logoQuery = useTitleLogo(kind, id);
   const more = useMoreLike(kind, id);
   const cast = useCast(kind, id);
 
@@ -35,6 +37,11 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
   const [season, setSeason] = React.useState<number | undefined>(undefined);
   const [range, setRange] = React.useState(0);
   const [trailerOpen, setTrailerOpen] = React.useState(false);
+  const [logoFailed, setLogoFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setLogoFailed(false);
+  }, [kind, id]);
 
   useBackHandler(() => {
     if (!trailerOpen) return false;
@@ -225,10 +232,21 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
         </div>
 
         <div className="max-w-[580px]">
-          <MetaPills item={{ kind, year: info.year, rating: info.rating }} />
-          <h1 className="font-display text-[clamp(1.8rem,3.2vw,3rem)] leading-[1.04] font-extrabold tracking-tight text-white mt-2.5 mb-2 text-balance line-clamp-2 drop-shadow-[0_3px_14px_rgba(0,0,0,0.7)]">
-            {info.title}
-          </h1>
+          <Meta item={{ kind, year: info.year, rating: info.rating }} />
+          {kind !== 'mal' && logoQuery.data && !logoFailed ? (
+            <img
+              key={logoQuery.data}
+              src={logoQuery.data}
+              alt={info.title}
+              referrerPolicy="no-referrer"
+              onError={() => setLogoFailed(true)}
+              className="mt-2.5 mb-2.5 max-h-[76px] max-w-[360px] w-auto object-contain object-left drop-shadow-[0_4px_16px_rgba(0,0,0,0.8)]"
+            />
+          ) : (
+            <h1 className="font-display text-[clamp(1.75rem,3vw,2.75rem)] leading-[1.06] font-extrabold tracking-tight text-white mt-2 mb-2 text-balance line-clamp-2 drop-shadow-[0_3px_14px_rgba(0,0,0,0.7)]">
+              {info.title}
+            </h1>
+          )}
           {info.extra ? <div className="text-[#aab0bc] text-[12.5px] font-medium">{info.extra}</div> : null}
           {info.overview ? (
             <p className="text-[#d4d8df] text-[13px] leading-[1.6] mt-2.5 line-clamp-3">{info.overview}</p>

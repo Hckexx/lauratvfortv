@@ -10,10 +10,26 @@ import {
 } from '../services/media-api';
 import { dedupe, fromMedia, type TvItem } from './types';
 
-export function BrowseScreen({ active }: { active: boolean }) {
+export function BrowseScreen({
+  active,
+  initialKind,
+  initialGenreId,
+  selectionToken,
+}: {
+  active: boolean;
+  initialKind?: 'movie' | 'tv';
+  initialGenreId?: number | null;
+  selectionToken?: number;
+}) {
   const nav = useNav();
-  const [kind, setKind] = React.useState<'movie' | 'tv'>('movie');
-  const [genreId, setGenreId] = React.useState<number | null>(null);
+  const [kind, setKind] = React.useState<'movie' | 'tv'>(initialKind ?? 'movie');
+  const [genreId, setGenreId] = React.useState<number | null>(initialGenreId ?? null);
+
+  React.useEffect(() => {
+    if (selectionToken === undefined) return;
+    if (initialKind) setKind(initialKind);
+    setGenreId(initialGenreId ?? null);
+  }, [initialKind, initialGenreId, selectionToken]);
 
   const genresQuery = useQuery({
     queryKey: ['browse-genres', kind],
@@ -24,9 +40,11 @@ export function BrowseScreen({ active }: { active: boolean }) {
   const genres = genresQuery.data ?? [];
   const activeGenre = genreId ?? genres[0]?.id ?? null;
 
-  React.useEffect(() => {
+  const switchKind = (next: 'movie' | 'tv') => {
+    if (next === kind) return;
+    setKind(next);
     setGenreId(null);
-  }, [kind]);
+  };
 
   const itemsQuery = useQuery({
     queryKey: ['browse-genre-items', kind, activeGenre],
@@ -69,13 +87,13 @@ export function BrowseScreen({ active }: { active: boolean }) {
               label="Movies"
               selected={kind === 'movie'}
               preferred={active}
-              onPress={() => setKind('movie')}
+              onPress={() => switchKind('movie')}
             />
             <Chip
               rowId="browse-kind"
               label="Series"
               selected={kind === 'tv'}
-              onPress={() => setKind('tv')}
+              onPress={() => switchKind('tv')}
             />
           </div>
         </div>

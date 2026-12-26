@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Focusable, TvCursorProvider } from './focus';
 import { Gates } from './Gates';
 import { NavContext, runBackInterceptors, type Route, type TabId } from './nav';
-import { RowsScreen } from './RowsScreen';
+import { RowsScreen, type HubTarget } from './RowsScreen';
 import { BrowseScreen } from './BrowseScreen';
 import { AnimeScreen } from './AnimeScreen';
 import { SearchScreen } from './SearchScreen';
@@ -136,8 +136,8 @@ function Rail({
         }}
         className={`absolute top-0 left-0 bottom-0 flex flex-col pt-5 px-2 border-r border-white/[0.06] transition-[width,background-color] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           expanded
-            ? 'w-[184px] bg-gradient-to-r from-[#0c0e14] via-[#0c0e14]/97 to-[#0c0e14]/88 backdrop-blur-md shadow-[18px_0_44px_rgba(0,0,0,0.75)]'
-            : 'w-[56px] bg-[var(--lt-bg-base)]/95'
+            ? 'w-[184px] bg-gradient-to-r from-[#0c0e14] via-[#0c0e14]/98 to-[#0c0e14]/92 shadow-[18px_0_44px_rgba(0,0,0,0.75)]'
+            : 'w-[56px] bg-[var(--lt-bg-base)]'
         }`}
       >
         <div className="h-8 flex items-center px-2 mb-4 overflow-hidden">
@@ -235,6 +235,11 @@ function Shell() {
   const [refreshToken, setRefreshToken] = React.useState(0);
   const [screensaverOn, setScreensaverOn] = React.useState(false);
   const [inboxOpen, setInboxOpen] = React.useState(false);
+  const [browseTarget, setBrowseTarget] = React.useState<{
+    kind: 'movie' | 'tv';
+    genreId: number | null;
+    token: number;
+  } | null>(null);
 
   const tabRef = React.useRef(tab);
   const stackRef = React.useRef(stack);
@@ -257,6 +262,22 @@ function Shell() {
       return next;
     });
   }, []);
+
+  const openHub = React.useCallback(
+    (target: HubTarget) => {
+      if (target.kind === 'anime') {
+        goTab('anime');
+        return;
+      }
+      setBrowseTarget({
+        kind: target.kind,
+        genreId: target.genreId,
+        token: Date.now(),
+      });
+      goTab('browse');
+    },
+    [goTab],
+  );
 
   React.useEffect(() => {
     const timer = setInterval(() => {
@@ -358,12 +379,22 @@ function Shell() {
           <main className="flex-1 h-full overflow-hidden relative">
             {isMounted('home') ? (
               <div className={`h-full w-full ${tab !== 'home' ? 'hidden' : ''}`}>
-                <RowsScreen scope="home" rows={HOME_ROWS} active={live('home')} />
+                <RowsScreen
+                  scope="home"
+                  rows={HOME_ROWS}
+                  active={live('home')}
+                  onOpenHub={openHub}
+                />
               </div>
             ) : null}
             {isMounted('browse') ? (
               <div className={`h-full w-full ${tab !== 'browse' ? 'hidden' : ''}`}>
-                <BrowseScreen active={live('browse')} />
+                <BrowseScreen
+                  active={live('browse')}
+                  initialKind={browseTarget?.kind}
+                  initialGenreId={browseTarget?.genreId}
+                  selectionToken={browseTarget?.token}
+                />
               </div>
             ) : null}
             {isMounted('movies') ? (

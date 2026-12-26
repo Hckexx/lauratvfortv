@@ -67,3 +67,9 @@ export async function fetchTVShowsByGenre(genreId: number): Promise<MediaItem[]>
   const data = await fetchFromAPI(`/discover/tv?with_genres=${genreId}`);
   return data.data || data.results || [];
 }
+
+// Fetch TV images (logos)
+export async function fetchTVImages(id: number): Promise<{ logos?: { file_path: string; iso_639_1?: string | null; vote_average?: number }[] }> {
+  const data = await fetchFromAPI(`/tv/${id}/images`);
+  return data.data || data || {};
+}

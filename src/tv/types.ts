@@ -20,7 +20,7 @@ export type TvItem = {
   /** Small accent line under the title, e.g. "S2 E5 · 2 days ago" on the New episodes row. */
   badge?: string;
   /** Continue Watching extras */
-  resume?: { season?: number; episode?: number; label: string; percent?: number };
+  resume?: { season?: number; episode?: number; label: string; percent?: number; timeLeft?: string };
 };
 
 export const tmdbBackdrop = (path?: string | null) => (path ? `${config.tmdbBackdropBase}${path}` : null);
@@ -57,25 +57,48 @@ export function fromAnime(a: AnimeItem): TvItem {
   };
 }
 
+export type ResumeInfo = {
+  season?: number;
+  episode?: number;
+  label: string;
+  percent?: number;
+  timeLeft?: string;
+};
+
 export function fromRecord(r: ContinueWatchingRecord): TvItem {
   const label =
     r.mediaType === 'tv' && r.season !== undefined && r.episode !== undefined
       ? `S${r.season} · E${r.episode}`
       : r.mediaType === 'mal' && r.episode !== undefined
-      ? `Episode ${r.episode}`
+      ? `Ep ${r.episode}`
       : 'Resume';
   const percent =
     r.positionSeconds !== undefined && r.durationSeconds && r.durationSeconds > 0
       ? Math.min(1, r.positionSeconds / r.durationSeconds)
       : undefined;
+  let timeLeft: string | undefined;
+  if (
+    r.positionSeconds !== undefined &&
+    r.durationSeconds !== undefined &&
+    r.durationSeconds > r.positionSeconds
+  ) {
+    const mins = Math.max(1, Math.round((r.durationSeconds - r.positionSeconds) / 60));
+    timeLeft = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m left` : `${mins}m left`;
+  }
+  const rawBackdrop = r.backdropPath;
+  const backdrop = rawBackdrop
+    ? /^https?:\/\//.test(rawBackdrop)
+      ? rawBackdrop
+      : tmdbBackdrop(rawBackdrop)
+    : null;
   return {
     key: `cw:${r.mediaType}:${r.mediaId}`,
     kind: r.mediaType,
     id: r.mediaId,
     title: r.title,
     poster: getPosterUrl(r.posterPath),
-    backdrop: null,
-    resume: { season: r.season, episode: r.episode, label, percent },
+    backdrop,
+    resume: { season: r.season, episode: r.episode, label, percent, timeLeft },
   };
 }
 

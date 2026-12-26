@@ -39,3 +39,18 @@ export function getTrailerKey(videos?: VideoItem[]): string | null {
     null
   );
 }
+
+// Pick best English (or neutral) transparent TMDB title logo
+export function getLogoUrl(
+  logos?: { file_path: string; iso_639_1?: string | null; vote_average?: number }[],
+): string | null {
+  if (!logos || logos.length === 0) return null;
+  const pick =
+    logos
+      .filter((l) => l.file_path && l.iso_639_1 === 'en')
+      .sort((a, b) => (b.vote_average ?? 0) - (a.vote_average ?? 0))[0] ||
+    logos.find((l) => l.file_path && !l.iso_639_1) ||
+    logos[0];
+  if (!pick?.file_path) return null;
+  return `https://image.tmdb.org/t/p/w500${pick.file_path}`;
+}

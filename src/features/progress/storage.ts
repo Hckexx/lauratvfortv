@@ -35,6 +35,7 @@ const normalizeRecord = (value: unknown): ContinueWatchingRecord | null => {
     mediaType: record.mediaType,
     title: record.title.trim(),
     posterPath: typeof record.posterPath === 'string' ? record.posterPath : null,
+    ...(typeof record.backdropPath === 'string' ? { backdropPath: record.backdropPath } : {}),
     providerId: record.providerId as ContinueWatchingRecord['providerId'],
     updatedAt: record.updatedAt,
     ...(season !== undefined && Number.isInteger(season) ? { season } : {}),

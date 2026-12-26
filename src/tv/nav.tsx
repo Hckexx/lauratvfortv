@@ -9,6 +9,7 @@ export type Route =
       id: number;
       title: string;
       poster: string | null;
+      backdrop?: string | null;
       season?: number;
       episode?: number;
       episodeName?: string;
