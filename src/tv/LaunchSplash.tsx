@@ -271,12 +271,14 @@ export function LaunchSplash({
             <input
               type="text"
               autoFocus
+              data-focusable="true"
+              data-row-id="launch-prof-name"
+              data-zone="modal"
               maxLength={18}
               value={name}
-              placeholder="Kids, Alex, Mom…"
+              placeholder="Kids, Alex, Mom… (press OK to type)"
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && name.trim()) add();
                 if (e.key === 'Escape') setAdding(false);
               }}
               className="w-full h-11 px-4 rounded-full bg-white/[0.07] text-white text-[14px] ring-1 ring-white/15 focus:ring-2 focus:ring-[var(--lt-accent)] outline-none text-center"
@@ -284,16 +286,17 @@ export function LaunchSplash({
 
             <div className="flex items-center justify-center gap-3">
               {PROFILE_COLORS.map((hex) => (
-                <button
+                <Focusable
                   key={hex}
-                  type="button"
-                  aria-label={`Color ${hex}`}
-                  onClick={() => setColor(hex)}
-                  className={`w-8 h-8 rounded-full transition-transform cursor-pointer ${
-                    color === hex ? 'ring-2 ring-white scale-110' : 'opacity-70 hover:opacity-100'
-                  }`}
-                  style={{ backgroundColor: hex }}
-                />
+                  zone="modal"
+                  rowId="launch-prof-colors"
+                  onPress={() => setColor(hex)}
+                  grow={1.12}
+                  className={`w-8 h-8 rounded-full ${color === hex ? 'ring-2 ring-white' : 'opacity-70'}`}
+                  focusedClassName="!ring-2 !ring-white !opacity-100"
+                >
+                  <span className="block w-full h-full rounded-full" style={{ backgroundColor: hex }} />
+                </Focusable>
               ))}
             </div>
 
@@ -301,7 +304,6 @@ export function LaunchSplash({
               <Focusable
                 zone="modal"
                 rowId="launch-prof-add"
-                preferred
                 onPress={add}
                 grow={1.04}
                 className="h-10 px-6 rounded-full bg-[var(--lt-accent)] text-[#08090d] text-[13px] font-semibold flex items-center"

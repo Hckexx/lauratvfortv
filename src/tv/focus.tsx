@@ -144,6 +144,8 @@ function buildGroups(els: HTMLElement[]): { key: string; rowId?: string; els: HT
  * - Crossing into a different row/grid lands on its first item (or resume entry for title episodes).
  * - Left from the first item returns to the on-screen keyboard (Search) or the left Rail.
  */
+let lastKbdKey: HTMLElement | null = null;
+
 function moveSpatialFocus(dir: 'left' | 'right' | 'up' | 'down'): boolean {
   const root = getActiveFocusRoot();
   const inModal = root !== document;
@@ -168,6 +170,11 @@ function moveSpatialFocus(dir: 'left' | 'right' | 'up' | 'down'): boolean {
 
   const isRail = !inModal && current.dataset.zone === 'rail';
   const isKbd = !inModal && !!current.dataset.rowId?.startsWith('kbd-');
+  if (isKbd) lastKbdKey = current;
+  const backToKeyboard = (): boolean => {
+    const key = lastKbdKey && kbd.includes(lastKbdKey) ? lastKbdKey : kbd[0];
+    return key ? focusElement(key) : false;
+  };
 
   // 1. Left Rail: strictly sequential vertical navigation, Right enters active screen.
   if (isRail) {
@@ -202,7 +209,10 @@ function moveSpatialFocus(dir: 'left' | 'right' | 'up' | 'down'): boolean {
 
     if (dir === 'right') {
       if (cIdx < row.length - 1) return focusElement(row[cIdx + 1]);
-      const target = main.find((c) => c.dataset.preferred === 'true') ?? main[0];
+      const target =
+        main.find((c) => c.dataset.preferred === 'true') ??
+        main.find((c) => c.dataset.rowId === 'search-results') ??
+        main[0];
       return target ? focusElement(target) : false;
     }
     if (dir === 'left') {
@@ -246,6 +256,12 @@ function moveSpatialFocus(dir: 'left' | 'right' | 'up' | 'down'): boolean {
   }
 
   if (dir === 'left') {
+    // Search: every card in the first column steps back to the keyboard, not to the end of the row above.
+    if (kbd.length) {
+      const vr = clusterVisualRows(group.els);
+      const row = vr.find((r) => r.includes(current));
+      if (row && row[0] === current) return backToKeyboard();
+    }
     if (idx > 0) {
       return focusElement(group.els[idx - 1]);
     }
@@ -253,7 +269,7 @@ function moveSpatialFocus(dir: 'left' | 'right' | 'up' | 'down'): boolean {
       const seasons = groups.find((g) => g.rowId === 'anime-seasons');
       if (seasons?.els.length) return focusElement(seasons.els[seasons.els.length - 1]);
     }
-    if (kbd.length) return focusElement(kbd[0]);
+    if (kbd.length) return backToKeyboard();
     if (!inModal && rail.length) return focusElement(rail[0]);
     return false;
   }

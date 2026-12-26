@@ -7,6 +7,7 @@ import { fromAnime, fromMedia, type TvItem } from './types';
 import { rankResults, SCOPE_LABEL, SCOPES, type SearchScope } from './search-rank';
 import { fetchTrendingMovies, fetchTrendingTVShows, searchMovies, searchTVShows } from '../services/media-api';
 import { searchAnime } from '../services/jikan';
+import { FUZZY_MIN_SIMILARITY, similarity, spellingVariants } from '../features/search/fuzzy';
 import {
   addSearchHistory,
   clearSearchHistory,
@@ -73,22 +74,52 @@ export function SearchScreen({ active }: { active: boolean }) {
   });
 
   const results = useQuery({
-    queryKey: ['tv-search-v2', debounced],
+    queryKey: ['tv-search-v3', debounced],
     enabled: debounced.length >= 2,
     staleTime: 1000 * 60 * 5,
-    queryFn: async (): Promise<TvItem[]> => {
+    queryFn: async (): Promise<{ items: TvItem[]; fuzzy: boolean }> => {
       // Same three searches as the phone app and the website, mixed and ranked the same way.
       const [movies, shows, anime] = await Promise.all([
         searchMovies(debounced).catch(() => []),
         searchTVShows(debounced).catch(() => []),
         searchAnime(debounced).catch(() => []),
       ]);
-      return rankResults(
-        debounced,
-        movies.map((m) => fromMedia(m, 'movie')).filter((x): x is TvItem => !!x),
-        shows.map((m) => fromMedia(m, 'tv')).filter((x): x is TvItem => !!x),
-        anime.slice(0, 12).map(fromAnime),
-      ).slice(0, 60);
+      const toItems = (ms: typeof movies, ss: typeof shows, an: typeof anime) =>
+        rankResults(
+          debounced,
+          ms.map((m) => fromMedia(m, 'movie')).filter((x): x is TvItem => !!x),
+          ss.map((m) => fromMedia(m, 'tv')).filter((x): x is TvItem => !!x),
+          an.slice(0, 12).map(fromAnime),
+        ).slice(0, 60);
+      const direct = toItems(movies, shows, anime);
+      if (direct.length >= 3) return { items: direct, fuzzy: false };
+
+      // Few or no results: try likely spellings ("akasamlo" -> "aakasamlo") and keep only close matches.
+      const variants = spellingVariants(debounced);
+      const found = new Map<string, TvItem>();
+      for (let i = 0; i < variants.length; i += 4) {
+        const batch = variants.slice(i, i + 4);
+        const lists = await Promise.all(
+          batch.map(async (v) => {
+            const [m, t] = await Promise.all([searchMovies(v).catch(() => []), searchTVShows(v).catch(() => [])]);
+            return [
+              ...m.map((x) => fromMedia(x, 'movie')),
+              ...t.map((x) => fromMedia(x, 'tv')),
+            ].filter((x): x is TvItem => !!x);
+          }),
+        );
+        for (const it of lists.flat()) if (!found.has(it.key)) found.set(it.key, it);
+        const good = [...found.values()].filter((it) => similarity(debounced, it.title) >= FUZZY_MIN_SIMILARITY);
+        if (good.length >= 3) break;
+      }
+      const close = [...found.values()]
+        .map((it) => ({ it, s: similarity(debounced, it.title) }))
+        .filter((x) => x.s >= FUZZY_MIN_SIMILARITY)
+        .sort((a, b) => b.s - a.s)
+        .map((x) => x.it);
+      const seen = new Set(direct.map((d) => d.key));
+      const merged = [...direct, ...close.filter((c) => !seen.has(c.key))].slice(0, 60);
+      return { items: merged, fuzzy: close.length > 0 };
     },
   });
 
@@ -110,7 +141,8 @@ export function SearchScreen({ active }: { active: boolean }) {
 
   const [scope, setScope] = React.useState<SearchScope>('all');
   React.useEffect(() => setScope('all'), [debounced]);
-  const all = results.data ?? [];
+  const all = results.data?.items ?? [];
+  const fuzzy = !!results.data?.fuzzy;
   const counts = React.useMemo(
     () => ({
       all: all.length,
@@ -321,12 +353,14 @@ export function SearchScreen({ active }: { active: boolean }) {
                   </Focusable>
                 ))}
               </div>
-              <span className="text-[11.5px] text-[#8b92a1] truncate">for “{debounced}”</span>
+              <span className="text-[11.5px] text-[#8b92a1] truncate">
+                {fuzzy ? `Showing similar titles for “${debounced}”` : `for “${debounced}”`}
+              </span>
             </div>
 
             {items.length ? (
               <div className="flex flex-wrap gap-y-4 pb-12">
-                {items.map((item, idx) => (
+                {items.map((item) => (
                   <Poster
                     key={item.key}
                     item={item}
@@ -334,7 +368,6 @@ export function SearchScreen({ active }: { active: boolean }) {
                     fid={item.key}
                     rowId="search-results"
                     zone="grid"
-                    preferred={idx === 0}
                     onPress={open}
                   />
                 ))}

@@ -106,13 +106,13 @@ export function ProfileModal({
               <input
                 type="text"
                 autoFocus
+                data-focusable="true"
+                data-row-id="prof-name"
+                data-zone="modal"
                 maxLength={18}
                 value={name}
-                placeholder="Kids, Alex, Mom…"
+                placeholder="Kids, Alex, Mom… (press OK to type)"
                 onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && name.trim()) add();
-                }}
                 className="w-full h-10 px-4 rounded-xl bg-white/[0.07] text-white text-[13.5px] ring-1 ring-white/12 focus:ring-2 focus:ring-[var(--lt-accent)] outline-none"
               />
             </div>
@@ -123,16 +123,17 @@ export function ProfileModal({
               </span>
               <div className="flex items-center gap-2.5">
                 {PROFILE_COLORS.map((hex) => (
-                  <button
+                  <Focusable
                     key={hex}
-                    type="button"
-                    aria-label={`Color ${hex}`}
-                    onClick={() => setColor(hex)}
-                    className={`w-8 h-8 rounded-full transition-transform cursor-pointer ${
-                      color === hex ? 'ring-2 ring-white scale-110' : 'opacity-75 hover:opacity-100'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                  />
+                    zone="modal"
+                    rowId="prof-colors"
+                    onPress={() => setColor(hex)}
+                    grow={1.12}
+                    className={`w-8 h-8 rounded-full ${color === hex ? 'ring-2 ring-white' : 'opacity-75'}`}
+                    focusedClassName="!ring-2 !ring-white !opacity-100"
+                  >
+                    <span className="block w-full h-full rounded-full" style={{ backgroundColor: hex }} />
+                  </Focusable>
                 ))}
               </div>
             </div>
@@ -141,7 +142,6 @@ export function ProfileModal({
               <Focusable
                 zone="modal"
                 rowId="prof-add-act"
-                preferred
                 onPress={add}
                 grow={1.03}
                 className="h-9 px-5 rounded-full bg-[var(--lt-accent)] text-[#08090d] text-[12.5px] font-semibold flex items-center"
