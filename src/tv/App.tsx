@@ -14,6 +14,7 @@ import { AmbientScreensaver } from './Screensaver';
 import { InboxModal } from './InboxModal';
 import { ProfileModal } from './ProfileModal';
 import { LaunchSplash } from './LaunchSplash';
+import { useServerStatus } from '../services/media-api/server-status';
 import { HOME_ROWS, LIBRARY_ROWS, MOVIE_ROWS, SHOW_ROWS } from './data';
 import { refreshRemoteConfig } from '../features/config/remote-config';
 import { usePlaybackPrefs } from '../features/player/subtitle-audio-pref';
@@ -488,6 +489,7 @@ function Shell() {
           </div>
         ) : null}
 
+        <NetworkToast />
         <InboxModal open={inboxOpen} onClose={() => setInboxOpen(false)} />
         <ProfileModal
           open={profilesOpen}
@@ -505,6 +507,26 @@ function Shell() {
         ) : null}
       </div>
     </NavContext.Provider>
+  );
+}
+
+/** Small corner toast: slow loading or no network. Server details go to LauraAdmin, not to viewers. */
+function NetworkToast() {
+  const { waking, offline } = useServerStatus();
+  if (!waking && !offline) return null;
+  return (
+    <div
+      role="status"
+      className="pointer-events-none absolute right-8 top-6 z-[60] flex items-center gap-2.5 rounded-full bg-black/80 px-4 py-2 ring-1 ring-white/15 backdrop-blur-md"
+    >
+      <span
+        aria-hidden="true"
+        className={`h-2 w-2 rounded-full ${offline ? 'bg-red-400' : 'bg-[var(--lt-accent)] animate-pulse'}`}
+      />
+      <span className="text-[13px] font-semibold text-white">
+        {offline ? 'No internet connection' : 'Slow connection. Still loading…'}
+      </span>
+    </div>
   );
 }
 

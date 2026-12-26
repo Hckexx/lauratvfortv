@@ -15,12 +15,10 @@ import {
   type ScreensaverIdleMinutes,
 } from '../features/player/subtitle-audio-pref';
 import {
-  getServerHealthStatus,
   resetServerHealth,
   useServerHealth,
 } from '../features/player/server-health';
 import { clearStreamReports, useStreamReports } from '../features/player/report-store';
-import { providers } from '../services/media-api/providers';
 import { clearSearchHistory } from '../features/search/search-history';
 import { continueWatchingKey, getContinueWatching } from '../features/progress/storage';
 import { getWatchlist, watchlistKey } from '../services/storage/watchlist';
@@ -178,9 +176,6 @@ export function SettingsScreen({
   };
 
   const trackedCount = Object.keys(health).length;
-  const unstableCount = providers.filter(
-    (p) => getServerHealthStatus(health[p.id]).status === 'unstable',
-  ).length;
 
   return (
     <div className="h-full w-full bg-[var(--lt-bg-base)] overflow-y-auto no-scrollbar">
@@ -580,7 +575,7 @@ export function SettingsScreen({
           label="Server health & reports"
           hint={
             trackedCount > 0 || reports.length > 0
-              ? `Tracking ${trackedCount} servers (${unstableCount} demoted) · ${reports.length} report${reports.length === 1 ? '' : 's'}.`
+              ? `Tracking ${trackedCount} servers · ${reports.length} report${reports.length === 1 ? '' : 's'}.`
               : 'Updates automatically as you stream.'
           }
         >

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { reportServer } from '../../features/player/shared-health';
 
 /**
  * Tracks whether the LauraTV server is slow to answer (Render's free tier sleeps when idle and
@@ -26,6 +27,7 @@ export async function trackServerRequest<T>(run: () => Promise<T>): Promise<T> {
     counted = true;
     slowCount += 1;
     emit({ waking: true });
+    reportServer('ibrax-api', false); // LauraAdmin sees the media server was slow to answer
   }, WAKING_AFTER_MS);
   try {
     const result = await run();

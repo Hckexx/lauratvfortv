@@ -1154,7 +1154,8 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                     <div className="flex flex-wrap">
                       {serverList.map((p) => {
                         const st = getServerHealthStatus(health[p.id]);
-                        const sub = st.latencyLabel ? st.latencyLabel : st.status === 'unstable' ? 'Slow' : undefined;
+                        // Detected server problems are shown in LauraAdmin, not to viewers.
+                        const sub = st.latencyLabel ? st.latencyLabel : undefined;
                         return (
                           <Chip
                             key={p.id}
@@ -1162,7 +1163,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                             zone="modal"
                             label={p.name}
                             sublabel={sub}
-                            tone={st.status}
+                            tone={st.status === 'unstable' ? 'unknown' : st.status}
                             selected={p.id === activeId}
                             onPress={() => (p.id === activeId ? reload() : switchServer(p.id))}
                           />
