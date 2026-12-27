@@ -10,6 +10,9 @@ const MAX_TITLE_AUDIO = 150;
 export type SubtitleLang = 'off' | 'en' | 'es' | 'fr' | 'hi' | 'ja' | 'ar';
 export type CursorSpeed = 'slow' | 'normal' | 'fast';
 export type ScreensaverIdleMinutes = 0 | 1 | 3 | 5;
+export type SubFontSize = 'sm' | 'md' | 'lg' | 'xl';
+export type SubPosition = 'bottom' | 'low' | 'mid';
+export type SubBgOpacity = 0 | 45 | 75 | 92;
 
 export type PlaybackPrefs = {
   ccEnabled: boolean;
@@ -24,6 +27,9 @@ export type PlaybackPrefs = {
   screensaverMinutes: ScreensaverIdleMinutes;
   introChime: boolean;
   previewSoundOn: boolean;
+  subFontSize: SubFontSize;
+  subPosition: SubPosition;
+  subBgOpacity: SubBgOpacity;
 };
 
 export const SUBTITLE_LANGUAGES: { id: SubtitleLang; label: string }[] = [
@@ -47,6 +53,9 @@ const DEFAULT_PREFS: PlaybackPrefs = {
   screensaverMinutes: 3,
   introChime: true,
   previewSoundOn: true,
+  subFontSize: 'md',
+  subPosition: 'bottom',
+  subBgOpacity: 75,
 };
 
 let prefs: PlaybackPrefs = DEFAULT_PREFS;

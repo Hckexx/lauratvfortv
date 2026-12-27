@@ -4,7 +4,15 @@ import { Button, Chip } from './components';
 import { claimMenuKey, setSpatialNavigationPaused, useTvCursor } from './focus';
 import { reportServer } from '../features/player/shared-health';
 import { useRemoteKeys } from './keys';
-import { nativeTap } from './native-input';
+import { nativeTap, openInputKeyboard } from './native-input';
+import { SubtitleOverlay } from './SubtitleOverlay';
+import {
+  customSubKey,
+  loadStoredCustomSub,
+  parseSubtitleText,
+  saveStoredCustomSub,
+  type StoredCustomSub,
+} from '../features/player/custom-subtitles';
 import { useBackHandler, useNav, type Route } from './nav';
 import { useAnime, useSeason, useShow } from './data';
 import { animeProviders, providers } from '../services/media-api/providers';
@@ -25,6 +33,9 @@ import {
   SUBTITLE_LANGUAGES,
   updatePlaybackPrefs,
   usePlaybackPrefs,
+  type SubBgOpacity,
+  type SubFontSize,
+  type SubPosition,
   type SubtitleLang,
 } from '../features/player/subtitle-audio-pref';
 import { ISSUE_REASONS, submitStreamReport, type IssueReason } from '../features/player/report-store';
@@ -94,18 +105,44 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
   const [upNextSec, setUpNextSec] = React.useState<number | null>(null);
   const [upNextCancelled, setUpNextCancelled] = React.useState(false);
   const [reportOpen, setReportOpen] = React.useState(false);
-  const [drawerTab, setDrawerTab] = React.useState<'controls' | 'episodes'>('controls');
+  const [drawerTab, setDrawerTab] = React.useState<'controls' | 'subtitles' | 'episodes'>('controls');
   const [drawerSeason, setDrawerSeason] = React.useState<number | undefined>(seasonNum);
   const [sleepMinutes, setSleepMinutes] = React.useState<0 | 15 | 30 | 60>(0);
   const [sleepEndAt, setSleepEndAt] = React.useState<number | null>(null);
   const [sleepMinsLeft, setSleepMinsLeft] = React.useState<number | null>(null);
+  const [muted, setMuted] = React.useState(false);
+  const [playbackRate, setPlaybackRate] = React.useState(1);
+  const [aspectMode, setAspectMode] = React.useState<'fit' | 'fill' | 'zoom'>('fit');
+  const [scrubPos, setScrubPos] = React.useState<number | null>(null);
+  const [scrubFocused, setScrubFocused] = React.useState(false);
+
+  const subStorageKey = React.useMemo(
+    () => customSubKey(kind, id, seasonNum, episodeNum),
+    [kind, id, seasonNum, episodeNum],
+  );
+  const [customSub, setCustomSub] = React.useState<StoredCustomSub | null>(() =>
+    loadStoredCustomSub(customSubKey(kind, id, seasonNum, episodeNum)),
+  );
+  const [subUrlInput, setSubUrlInput] = React.useState('');
+  const [subLoading, setSubLoading] = React.useState(false);
+  const [subError, setSubError] = React.useState('');
+  const [liveSubTime, setLiveSubTime] = React.useState(0);
+
+  React.useEffect(() => {
+    setCustomSub(loadStoredCustomSub(subStorageKey));
+    setSubError('');
+  }, [subStorageKey]);
 
   React.useEffect(() => {
     setDrawerSeason(seasonNum);
   }, [seasonNum]);
 
   React.useEffect(() => {
-    if (!menuOpen) setDrawerTab('controls');
+    if (!menuOpen) {
+      setDrawerTab('controls');
+      setScrubPos(null);
+      setScrubFocused(false);
+    }
   }, [menuOpen]);
 
   React.useEffect(() => {
@@ -145,8 +182,12 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
   const lastTickRef = React.useRef(0);
   const resumeDoneRef = React.useRef(false);
   const seekRef = React.useRef({ dir: 0 as -1 | 0 | 1, at: 0, step: 10 });
+  const scrubStepRef = React.useRef({ dir: 0 as -1 | 0 | 1, at: 0, step: 10 });
+  const lastTickMetaRef = React.useRef({ t: 0, at: 0, rate: 1, paused: true });
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const scrubTrackRef = React.useRef<HTMLDivElement>(null);
 
-  const sendCmd = React.useCallback((cmd: string, v?: number) => {
+  const sendCmd = React.useCallback((cmd: string, v?: number | string) => {
     try {
       iframeRef.current?.contentWindow?.postMessage({ ltc: 1, cmd, v }, '*');
     } catch {
@@ -426,6 +467,9 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
         t?: number;
         d?: number;
         p?: boolean;
+        m?: boolean;
+        r?: number;
+        f?: string;
         e?: string;
         ended?: boolean;
         text?: string;
@@ -450,6 +494,18 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
           durationSeconds: d.d,
         };
         setPaused(!!d.p);
+        if (typeof d.m === 'boolean') setMuted(d.m);
+        if (typeof d.r === 'number' && Number.isFinite(d.r)) setPlaybackRate(d.r);
+        if (d.f === 'fit' || d.f === 'fill' || d.f === 'zoom') setAspectMode(d.f);
+        if (typeof d.t === 'number') {
+          lastTickMetaRef.current = {
+            t: d.t,
+            at: Date.now(),
+            rate: typeof d.r === 'number' && d.r > 0 ? d.r : 1,
+            paused: !!d.p,
+          };
+          setLiveSubTime(d.t);
+        }
         if (typeof d.t === 'number' && typeof d.d === 'number') {
           setTimeView({ pos: d.t, dur: d.d });
         }
@@ -681,6 +737,134 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
     reload();
   };
 
+  // Smoothly interpolate playback time between 1s bridge ticks when custom subtitles are active
+  React.useEffect(() => {
+    if (!customSub?.enabled || !customSub.cues.length || paused) return;
+    const timer = setInterval(() => {
+      const m = lastTickMetaRef.current;
+      if (m.at === 0 || m.paused) return;
+      const elapsed = Math.min(2.5, (Date.now() - m.at) / 1000);
+      setLiveSubTime(m.t + elapsed * m.rate);
+    }, 150);
+    return () => clearInterval(timer);
+  }, [customSub?.enabled, customSub?.cues.length, paused]);
+
+  const updateCustomSub = React.useCallback(
+    (nextSub: StoredCustomSub | null) => {
+      setCustomSub(nextSub);
+      saveStoredCustomSub(subStorageKey, nextSub);
+    },
+    [subStorageKey],
+  );
+
+  const handleSubFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setSubError('');
+    setSubLoading(true);
+    void file
+      .text()
+      .then((text) => {
+        const cues = parseSubtitleText(text);
+        if (!cues.length) {
+          setSubError('No valid .vtt or .srt cues found in that file.');
+          return;
+        }
+        updateCustomSub({ name: file.name, offsetSec: 0, enabled: true, cues });
+        say(`Loaded ${cues.length} subtitle lines`);
+      })
+      .catch(() => {
+        setSubError('Could not read that subtitle file.');
+      })
+      .finally(() => setSubLoading(false));
+  };
+
+  const handleSubUrlLoad = () => {
+    const rawUrl = subUrlInput.trim();
+    if (!rawUrl) {
+      setSubError('Paste a direct .vtt or .srt link first.');
+      return;
+    }
+    setSubError('');
+    setSubLoading(true);
+    void fetch(rawUrl)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.text();
+      })
+      .then((text) => {
+        const cues = parseSubtitleText(text);
+        if (!cues.length) {
+          setSubError('Link did not contain valid .vtt or .srt subtitles.');
+          return;
+        }
+        const label = rawUrl.split('/').pop()?.split('?')[0] || 'Remote subtitles';
+        updateCustomSub({ name: label, offsetSec: 0, enabled: true, cues });
+        setSubUrlInput('');
+        say(`Loaded ${cues.length} subtitle lines`);
+      })
+      .catch(() => {
+        setSubError('Could not load URL (blocked by CORS or unreachable). Try a file instead.');
+      })
+      .finally(() => setSubLoading(false));
+  };
+
+  const adjustSubOffset = (delta: number) => {
+    if (!customSub) return;
+    const nextOffset = Math.max(-60, Math.min(60, Math.round((customSub.offsetSec + delta) * 2) / 2));
+    updateCustomSub({ ...customSub, offsetSec: nextOffset });
+    say(`Sub sync: ${nextOffset > 0 ? '+' : ''}${nextOffset.toFixed(1)}s`);
+  };
+
+  const resetSubOffset = () => {
+    if (!customSub) return;
+    updateCustomSub({ ...customSub, offsetSec: 0 });
+    say('Sub sync reset');
+  };
+
+  const handleScrubKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!timeView || timeView.dur <= 0) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      e.stopPropagation();
+      const dir: -1 | 1 = e.key === 'ArrowRight' ? 1 : -1;
+      const now = Date.now();
+      const prev = scrubStepRef.current;
+      const step =
+        now - prev.at < 700 && prev.dir === dir ? Math.min(prev.step + 10, 60) : 10;
+      scrubStepRef.current = { dir, at: now, step };
+      const base = scrubPos ?? timeView.pos;
+      const nextPos = Math.max(0, Math.min(timeView.dur - 1, base + dir * step));
+      setScrubPos(nextPos);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (scrubPos !== null) {
+        e.preventDefault();
+        e.stopPropagation();
+        sendCmd('seekTo', scrubPos);
+        setTimeView({ pos: scrubPos, dur: timeView.dur });
+        lastTickMetaRef.current = { ...lastTickMetaRef.current, t: scrubPos, at: Date.now() };
+        setLiveSubTime(scrubPos);
+        say(`Jumped to ${formatTime(scrubPos)}`);
+        setScrubPos(null);
+      }
+    }
+  };
+
+  const handleScrubClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!timeView || timeView.dur <= 0 || !scrubTrackRef.current) return;
+    const rect = scrubTrackRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const target = ratio * timeView.dur;
+    sendCmd('seekTo', target);
+    setTimeView({ pos: target, dur: timeView.dur });
+    lastTickMetaRef.current = { ...lastTickMetaRef.current, t: target, at: Date.now() };
+    setLiveSubTime(target);
+    say(`Jumped to ${formatTime(target)}`);
+    setScrubPos(null);
+  };
+
   const handleTitleAudioChange = (nextAudio: AnimeAudio) => {
     setTitleAudio(nextAudio);
     void setTitleAnimeAudio(id, nextAudio, false);
@@ -703,7 +887,6 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
     : '';
 
   const showTopChrome = menuOpen || hudVisible;
-  const pct = timeView && timeView.dur > 0 ? Math.min(100, Math.max(0, (timeView.pos / timeView.dur) * 100)) : 0;
 
   return (
     <div
@@ -730,6 +913,18 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
           onError={() => handleLoadError('load error')}
         />
       ) : null}
+
+      {/* Custom .vtt / .srt subtitle overlay (zero-reload, synced to bridge clock) */}
+      <SubtitleOverlay
+        cues={customSub?.cues ?? []}
+        timeSec={liveSubTime}
+        offsetSec={customSub?.offsetSec ?? 0}
+        enabled={!!customSub?.enabled}
+        fontSize={prefs.subFontSize}
+        position={prefs.subPosition}
+        bgOpacity={prefs.subBgOpacity}
+        drawerOpen={menuOpen}
+      />
 
       {/* Auto-hiding minimal top bar (completely hidden during uninterrupted playback) */}
       <div
@@ -896,23 +1091,43 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                 {subtitle ? <div className="text-white/60 text-[12px] truncate">{subtitle}</div> : null}
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {hasEpisodesTab ? (
-                  <div className="flex items-center gap-1 mr-1">
+                <div className="flex items-center gap-1 mr-1">
+                  <button
+                    type="button"
+                    data-focusable="true"
+                    data-row-id="wm-tabs"
+                    data-zone="modal"
+                    onClick={() => setDrawerTab('controls')}
+                    className={`h-7 px-3 rounded-full text-[11.5px] font-semibold transition-colors cursor-pointer outline-none focus:ring-2 focus:ring-white ${
+                      drawerTab === 'controls'
+                        ? 'bg-[var(--lt-accent)] text-[#08090d]'
+                        : 'bg-white/[0.08] text-[#d1d5db] hover:bg-white/[0.16]'
+                    }`}
+                  >
+                    Controls
+                  </button>
+                  <button
+                    type="button"
+                    data-focusable="true"
+                    data-row-id="wm-tabs"
+                    data-zone="modal"
+                    onClick={() => setDrawerTab('subtitles')}
+                    className={`h-7 px-3 rounded-full text-[11.5px] font-semibold transition-colors cursor-pointer outline-none focus:ring-2 focus:ring-white ${
+                      drawerTab === 'subtitles'
+                        ? 'bg-[var(--lt-accent)] text-[#08090d]'
+                        : 'bg-white/[0.08] text-[#d1d5db] hover:bg-white/[0.16]'
+                    }`}
+                  >
+                    Subtitles{customSub?.enabled && customSub.cues.length ? ' · On' : ''}
+                  </button>
+                  {hasEpisodesTab ? (
                     <button
                       type="button"
-                      onClick={() => setDrawerTab('controls')}
-                      className={`h-7 px-3 rounded-full text-[11.5px] font-semibold transition-colors cursor-pointer ${
-                        drawerTab === 'controls'
-                          ? 'bg-[var(--lt-accent)] text-[#08090d]'
-                          : 'bg-white/[0.08] text-[#d1d5db] hover:bg-white/[0.16]'
-                      }`}
-                    >
-                      Controls
-                    </button>
-                    <button
-                      type="button"
+                      data-focusable="true"
+                      data-row-id="wm-tabs"
+                      data-zone="modal"
                       onClick={() => setDrawerTab('episodes')}
-                      className={`h-7 px-3 rounded-full text-[11.5px] font-semibold transition-colors cursor-pointer ${
+                      className={`h-7 px-3 rounded-full text-[11.5px] font-semibold transition-colors cursor-pointer outline-none focus:ring-2 focus:ring-white ${
                         drawerTab === 'episodes'
                           ? 'bg-[var(--lt-accent)] text-[#08090d]'
                           : 'bg-white/[0.08] text-[#d1d5db] hover:bg-white/[0.16]'
@@ -920,39 +1135,84 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                     >
                       Episodes
                     </button>
-                  </div>
-                ) : null}
+                  ) : null}
+                </div>
                 <button
                   type="button"
+                  data-focusable="true"
+                  data-row-id="wm-tabs"
+                  data-zone="modal"
                   onClick={() => setMenuOpen(false)}
                   aria-label="Close player menu"
-                  className="h-7 px-2.5 rounded-full bg-white/[0.1] hover:bg-white/[0.2] text-white text-[11.5px] font-semibold flex items-center gap-1 cursor-pointer"
+                  className="h-7 px-2.5 rounded-full bg-white/[0.1] hover:bg-white/[0.2] text-white text-[11.5px] font-semibold flex items-center gap-1 cursor-pointer outline-none focus:ring-2 focus:ring-white"
                 >
                   <span>×</span>
                   <span>Close</span>
                 </button>
               </div>
             </div>
-            {/* Live progress bar when native bridge reports ticks */}
-            {drawerTab === 'controls' && timeView && timeView.dur > 0 ? (
-            <div className="mb-3.5">
-              <div className="flex items-center justify-between text-[11px] text-[#9ca3af] tabular-nums mb-1.5">
-                <span>{formatTime(timeView.pos)}</span>
-                <span>{formatTime(timeView.dur)}</span>
-              </div>
-              <div className="relative w-full h-[5px] rounded-full bg-white/15">
-                <div
-                  className="h-full rounded-full bg-[var(--lt-accent)] transition-[width] duration-300"
-                  style={{ width: `${pct}%` }}
-                />
-                <span
-                  aria-hidden="true"
-                  className="absolute top-1/2 w-3 h-3 -mt-1.5 -ml-1.5 rounded-full bg-white shadow-[0_0_10px_rgba(229,184,105,0.8)]"
-                  style={{ left: `${pct}%` }}
-                />
-              </div>
-            </div>
-          ) : null}
+
+            {/* Interactive D-pad seek bar with live scrub preview */}
+            {drawerTab === 'controls' && timeView && timeView.dur > 0 ? (() => {
+              const displayPos = scrubPos ?? timeView.pos;
+              const displayPct = Math.min(100, Math.max(0, (displayPos / timeView.dur) * 100));
+              const isScrubbing = scrubPos !== null;
+              return (
+                <div className="mb-3">
+                  <div className="flex items-center justify-between text-[11px] tabular-nums mb-1.5">
+                    <span className={isScrubbing ? 'text-[var(--lt-accent)] font-bold' : 'text-[#9ca3af]'}>
+                      {formatTime(displayPos)}
+                      {isScrubbing ? ' · OK to jump' : scrubFocused ? ' · ◀ ▶ to scrub' : ''}
+                    </span>
+                    <span className="text-[#9ca3af]">{formatTime(timeView.dur)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    data-focusable="true"
+                    data-scrub="true"
+                    data-row-id="wm-seek"
+                    data-zone="modal"
+                    aria-label="Seek timeline"
+                    onFocus={() => setScrubFocused(true)}
+                    onBlur={() => {
+                      setScrubFocused(false);
+                      setScrubPos(null);
+                    }}
+                    onKeyDown={handleScrubKey}
+                    onClick={handleScrubClick}
+                    className="relative w-full py-2.5 bg-transparent border-0 cursor-pointer outline-none group"
+                  >
+                    <div
+                      ref={scrubTrackRef}
+                      className={`relative w-full rounded-full bg-white/20 transition-[height] ${
+                        scrubFocused || isScrubbing ? 'h-[8px] ring-2 ring-white/80' : 'h-[5px]'
+                      }`}
+                    >
+                      <div
+                        className="h-full rounded-full bg-[var(--lt-accent)]"
+                        style={{ width: `${displayPct}%` }}
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`absolute top-1/2 -translate-y-1/2 -ml-2 rounded-full bg-white transition-transform ${
+                          scrubFocused || isScrubbing ? 'w-4 h-4 scale-110 ring-2 ring-[var(--lt-accent)]' : 'w-3 h-3 -ml-1.5'
+                        }`}
+                        style={{ left: `${displayPct}%` }}
+                      />
+                      {isScrubbing || scrubFocused ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded bg-[var(--lt-accent)] text-[#08090d] text-[10.5px] font-bold tabular-nums whitespace-nowrap shadow-md"
+                          style={{ left: `${Math.max(4, Math.min(96, displayPct))}%` }}
+                        >
+                          {formatTime(displayPos)}
+                        </span>
+                      ) : null}
+                    </div>
+                  </button>
+                </div>
+              );
+            })() : null}
 
             {drawerTab === 'episodes' && hasEpisodesTab ? (
               <div className="overflow-y-auto no-scrollbar pb-1">
@@ -1059,8 +1319,196 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                   </div>
                 )}
               </div>
+            ) : drawerTab === 'subtitles' ? (
+              <div className="overflow-y-auto no-scrollbar flex flex-col gap-3 pb-1">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".vtt,.srt,text/vtt,text/plain"
+                  onChange={handleSubFileChange}
+                  className="hidden"
+                />
+                <div>
+                  <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">
+                    Custom overlay (.vtt / .srt)
+                    {customSub ? ` · ${customSub.name} (${customSub.cues.length} lines)` : ''}
+                  </div>
+                  <div className="flex flex-wrap items-center">
+                    <Button
+                      small
+                      primary={!customSub}
+                      preferred={!customSub}
+                      rowId="ws-load"
+                      zone="modal"
+                      label={subLoading ? 'Loading…' : 'Load .vtt / .srt file'}
+                      onPress={() => fileInputRef.current?.click()}
+                    />
+                    {customSub ? (
+                      <>
+                        <Button
+                          small
+                          primary={customSub.enabled}
+                          preferred={customSub.enabled}
+                          rowId="ws-load"
+                          zone="modal"
+                          label={customSub.enabled ? 'Overlay: On' : 'Overlay: Off'}
+                          onPress={() => updateCustomSub({ ...customSub, enabled: !customSub.enabled })}
+                        />
+                        <Button
+                          small
+                          rowId="ws-load"
+                          zone="modal"
+                          label="Clear"
+                          onPress={() => {
+                            updateCustomSub(null);
+                            say('Custom subtitles removed');
+                          }}
+                        />
+                      </>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-2 mt-1.5 max-w-[560px]">
+                    <input
+                      type="text"
+                      value={subUrlInput}
+                      onChange={(e) => setSubUrlInput(e.target.value)}
+                      onClick={(e) => openInputKeyboard(e.currentTarget)}
+                      enterKeyHint="go"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleSubUrlLoad();
+                        }
+                      }}
+                      placeholder="Or paste direct .vtt / .srt URL"
+                      data-focusable="true"
+                      data-row-id="ws-url"
+                      data-zone="modal"
+                      className="flex-1 h-8 px-3 rounded-full bg-white/[0.08] ring-1 ring-white/[0.14] text-white text-[12px] placeholder:text-[#6b7280] outline-none focus:ring-2 focus:ring-[var(--lt-accent)]"
+                    />
+                    <Button
+                      small
+                      rowId="ws-url"
+                      zone="modal"
+                      label={subLoading ? '…' : 'Load URL'}
+                      onPress={handleSubUrlLoad}
+                    />
+                  </div>
+                  {subError ? <div className="text-[#f87171] text-[11.5px] mt-1">{subError}</div> : null}
+                </div>
+
+                {customSub ? (
+                  <div>
+                    <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5 tabular-nums">
+                      Timing sync · {customSub.offsetSec > 0 ? '+' : ''}
+                      {customSub.offsetSec.toFixed(1)}s
+                    </div>
+                    <div className="flex flex-wrap">
+                      <Chip rowId="ws-sync" zone="modal" label="-2.0s" onPress={() => adjustSubOffset(-2)} />
+                      <Chip rowId="ws-sync" zone="modal" label="-0.5s" onPress={() => adjustSubOffset(-0.5)} />
+                      <Chip
+                        rowId="ws-sync"
+                        zone="modal"
+                        label="Reset (0s)"
+                        selected={customSub.offsetSec === 0}
+                        onPress={resetSubOffset}
+                      />
+                      <Chip rowId="ws-sync" zone="modal" label="+0.5s" onPress={() => adjustSubOffset(0.5)} />
+                      <Chip rowId="ws-sync" zone="modal" label="+2.0s" onPress={() => adjustSubOffset(2)} />
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="flex flex-col gap-2.5">
+                  <div>
+                    <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Font size</div>
+                    <div className="flex flex-wrap">
+                      {(
+                        [
+                          { id: 'sm', label: 'Small' },
+                          { id: 'md', label: 'Medium' },
+                          { id: 'lg', label: 'Large' },
+                          { id: 'xl', label: 'XL' },
+                        ] as { id: SubFontSize; label: string }[]
+                      ).map((opt) => (
+                        <Chip
+                          key={opt.id}
+                          rowId="ws-size"
+                          zone="modal"
+                          label={opt.label}
+                          selected={prefs.subFontSize === opt.id}
+                          onPress={() => updatePlaybackPrefs({ subFontSize: opt.id })}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Position</div>
+                    <div className="flex flex-wrap">
+                      {(
+                        [
+                          { id: 'bottom', label: 'Bottom' },
+                          { id: 'low', label: 'Low' },
+                          { id: 'mid', label: 'Mid' },
+                        ] as { id: SubPosition; label: string }[]
+                      ).map((opt) => (
+                        <Chip
+                          key={opt.id}
+                          rowId="ws-pos"
+                          zone="modal"
+                          label={opt.label}
+                          selected={prefs.subPosition === opt.id}
+                          onPress={() => updatePlaybackPrefs({ subPosition: opt.id })}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Background</div>
+                    <div className="flex flex-wrap">
+                      {(
+                        [
+                          { id: 0, label: 'None' },
+                          { id: 45, label: 'Light' },
+                          { id: 75, label: 'Dark' },
+                          { id: 92, label: 'Solid' },
+                        ] as { id: SubBgOpacity; label: string }[]
+                      ).map((opt) => (
+                        <Chip
+                          key={opt.id}
+                          rowId="ws-bg"
+                          zone="modal"
+                          label={opt.label}
+                          selected={prefs.subBgOpacity === opt.id}
+                          onPress={() => updatePlaybackPrefs({ subBgOpacity: opt.id })}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">
+                    Server subtitles (reloads stream)
+                  </div>
+                  <div className="flex flex-wrap">
+                    {SUBTITLE_LANGUAGES.map((lang) => (
+                      <Chip
+                        key={lang.id}
+                        rowId="wm-subs"
+                        zone="modal"
+                        label={lang.label}
+                        selected={prefs.subtitleLang === lang.id}
+                        onPress={() => handleSubtitleChange(lang.id)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
             ) : (
-              <>
+              <div className="overflow-y-auto no-scrollbar pb-1">
                 <div className="flex flex-wrap items-center">
                   <Button
                     small
@@ -1085,18 +1533,42 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                     small
                     rowId="wm-actions"
                     zone="modal"
-                    label={tvCursor.enabled ? 'Pointer Off' : 'Pointer'}
+                    label="10s  ››"
+                    onPress={() => stepSeek(1, 10)}
+                  />
+                  <Button
+                    small
+                    rowId="wm-actions"
+                    zone="modal"
+                    label="Restart"
                     onPress={() => {
+                      sendCmd('restart');
+                      setTimeView((tv) => (tv ? { pos: 0, dur: tv.dur } : tv));
+                      lastTickMetaRef.current = { ...lastTickMetaRef.current, t: 0, at: Date.now() };
+                      setLiveSubTime(0);
                       setMenuOpen(false);
-                      tvCursor.toggle();
                     }}
                   />
                   <Button
                     small
                     rowId="wm-actions"
                     zone="modal"
-                    label="10s  ››"
-                    onPress={() => stepSeek(1, 10)}
+                    label={muted ? 'Unmute' : 'Mute'}
+                    onPress={() => {
+                      const nextMute = !muted;
+                      setMuted(nextMute);
+                      sendCmd('mute', nextMute ? 1 : 0);
+                    }}
+                  />
+                  <Button
+                    small
+                    rowId="wm-actions"
+                    zone="modal"
+                    label={tvCursor.enabled ? 'Pointer Off' : 'Pointer'}
+                    onPress={() => {
+                      setMenuOpen(false);
+                      tvCursor.toggle();
+                    }}
                   />
                   {next ? (
                     <Button
@@ -1174,46 +1646,76 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                     </div>
                   </div>
 
-                  <div>
-                    <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Subtitles</div>
-                    <div className="flex flex-wrap">
-                      {SUBTITLE_LANGUAGES.map((lang) => (
-                        <Chip
-                          key={lang.id}
-                          rowId="wm-subs"
-                          zone="modal"
-                          label={lang.label}
-                          selected={prefs.subtitleLang === lang.id}
-                          onPress={() => handleSubtitleChange(lang.id)}
-                        />
-                      ))}
+                  <div className="flex flex-col gap-2.5">
+                    <div>
+                      <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Speed</div>
+                      <div className="flex flex-wrap">
+                        {([0.75, 1, 1.25, 1.5, 2] as const).map((rate) => (
+                          <Chip
+                            key={rate}
+                            rowId="wm-speed"
+                            zone="modal"
+                            label={`${rate}×`}
+                            selected={Math.abs(playbackRate - rate) < 0.01}
+                            onPress={() => {
+                              setPlaybackRate(rate);
+                              sendCmd('rate', rate);
+                            }}
+                          />
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  <div>
-                    <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">
-                      Sleep timer{sleepMinsLeft ? ` · ${sleepMinsLeft}m left` : ''}
+                    <div>
+                      <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Aspect</div>
+                      <div className="flex flex-wrap">
+                        {(
+                          [
+                            { id: 'fit', label: 'Fit' },
+                            { id: 'fill', label: 'Fill' },
+                            { id: 'zoom', label: 'Zoom' },
+                          ] as const
+                        ).map((opt) => (
+                          <Chip
+                            key={opt.id}
+                            rowId="wm-aspect"
+                            zone="modal"
+                            label={opt.label}
+                            selected={aspectMode === opt.id}
+                            onPress={() => {
+                              setAspectMode(opt.id);
+                              sendCmd('aspect', opt.id);
+                            }}
+                          />
+                        ))}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap">
-                      {([0, 15, 30, 60] as const).map((mins) => (
-                        <Chip
-                          key={mins}
-                          rowId="wm-sleep"
-                          zone="modal"
-                          label={mins === 0 ? 'Off' : `${mins}m`}
-                          selected={sleepMinutes === mins}
-                          onPress={() => {
-                            setSleepMinutes(mins);
-                            if (mins === 0) {
-                              setSleepEndAt(null);
-                              say('Sleep timer off');
-                            } else {
-                              setSleepEndAt(Date.now() + mins * 60_000);
-                              say(`Sleep timer set for ${mins} min`);
-                            }
-                          }}
-                        />
-                      ))}
+
+                    <div>
+                      <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">
+                        Sleep timer{sleepMinsLeft ? ` · ${sleepMinsLeft}m left` : ''}
+                      </div>
+                      <div className="flex flex-wrap">
+                        {([0, 15, 30, 60] as const).map((mins) => (
+                          <Chip
+                            key={mins}
+                            rowId="wm-sleep"
+                            zone="modal"
+                            label={mins === 0 ? 'Off' : `${mins}m`}
+                            selected={sleepMinutes === mins}
+                            onPress={() => {
+                              setSleepMinutes(mins);
+                              if (mins === 0) {
+                                setSleepEndAt(null);
+                                say('Sleep timer off');
+                              } else {
+                                setSleepEndAt(Date.now() + mins * 60_000);
+                                say(`Sleep timer set for ${mins} min`);
+                              }
+                            }}
+                          />
+                        ))}
+                      </div>
                     </div>
                   </div>
 
@@ -1239,7 +1741,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                     </div>
                   ) : null}
                 </div>
-              </>
+              </div>
             )}
           </div>
         </>

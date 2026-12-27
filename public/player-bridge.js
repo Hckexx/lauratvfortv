@@ -33,6 +33,25 @@
       } catch (e) {}
     }
 
+    var aspectMode = 'fit';
+
+    function applyAspect(v, mode) {
+      if (!v) return;
+      aspectMode = mode === 'fill' || mode === 'zoom' ? mode : 'fit';
+      if (aspectMode === 'fill') {
+        v.style.objectFit = 'cover';
+        v.style.transform = '';
+      } else if (aspectMode === 'zoom') {
+        v.style.objectFit = 'contain';
+        v.style.transform = 'scale(1.33)';
+        v.style.transformOrigin = 'center center';
+        if (v.parentElement) v.parentElement.style.overflow = 'hidden';
+      } else {
+        v.style.objectFit = 'contain';
+        v.style.transform = '';
+      }
+    }
+
     function tick(v, ev) {
       var d = v.duration;
       post({
@@ -40,6 +59,9 @@
         t: v.currentTime || 0,
         d: isFinite(d) ? d : 0,
         p: v.paused,
+        m: !!v.muted,
+        r: v.playbackRate || 1,
+        f: aspectMode,
         e: ev || 'time',
         ended: !!v.ended,
       });
@@ -49,11 +71,12 @@
     function hook(v) {
       if (hooked.indexOf(v) >= 0) return;
       hooked.push(v);
-      ['play', 'pause', 'ended', 'seeked'].forEach(function (name) {
+      ['play', 'pause', 'ended', 'seeked', 'ratechange', 'volumechange'].forEach(function (name) {
         v.addEventListener(name, function () {
           tick(v, name);
         });
       });
+      if (aspectMode !== 'fit') applyAspect(v, aspectMode);
     }
 
     setInterval(function () {
@@ -125,6 +148,31 @@
         case 'seekTo':
           if (typeof m.v === 'number' && m.v >= 0) v.currentTime = m.v;
           break;
+        case 'restart': {
+          v.currentTime = 0;
+          var rp = v.play();
+          if (rp && rp.catch) rp.catch(function () {});
+          toast('Restarted');
+          break;
+        }
+        case 'mute':
+          if (m.v === 1) v.muted = true;
+          else if (m.v === 0) v.muted = false;
+          else v.muted = !v.muted;
+          toast(v.muted ? 'Muted' : 'Unmuted');
+          break;
+        case 'rate': {
+          var rate = typeof m.v === 'number' ? Math.max(0.5, Math.min(2.5, m.v)) : 1;
+          v.playbackRate = rate;
+          toast('Speed ' + rate + '×');
+          break;
+        }
+        case 'aspect': {
+          var mode = m.v === 'fill' || m.v === 1 ? 'fill' : m.v === 'zoom' || m.v === 2 ? 'zoom' : 'fit';
+          applyAspect(v, mode);
+          toast(mode === 'fill' ? 'Aspect: Fill' : mode === 'zoom' ? 'Aspect: Zoom' : 'Aspect: Fit');
+          break;
+        }
         case 'subs':
           cycleSubs(v);
           break;
