@@ -1148,7 +1148,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                   />
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-start gap-6">
+                <div className="mt-3 flex flex-col gap-3">
                   <div>
                     <div className="text-[#8b92a1] text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5">Server</div>
                     <div className="flex flex-wrap">

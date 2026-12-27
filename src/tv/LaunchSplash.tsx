@@ -123,8 +123,6 @@ export function LaunchSplash({
   const [name, setName] = React.useState('');
   const [color, setColor] = React.useState<string>(PROFILE_COLORS[1]);
   const chimedRef = React.useRef(false);
-  const profileCountRef = React.useRef(profiles.length);
-  profileCountRef.current = profiles.length;
 
   const advanceToProfiles = React.useCallback(() => {
     setSplashFading(true);
@@ -165,9 +163,9 @@ export function LaunchSplash({
     }, 280);
   }, [onEnter]);
 
-  // Only one profile on this TV: nobody to choose between, so go straight in.
+  // "Ask who's watching" is off in Settings: go straight into the last used profile.
   React.useEffect(() => {
-    if (phase === 'profiles' && profileCountRef.current <= 1 && !adding) enterApp();
+    if (phase === 'profiles' && !adding && !getPlaybackPrefs().askProfile) enterApp();
   }, [phase, adding, enterApp]);
 
   const pick = (id: string) => {

@@ -18,7 +18,7 @@
 param(
   [ValidateSet('release', 'debug')] [string] $Mode = 'release',
   [string] $Work = 'C:\ltv',
-  [int] $VersionCode = 19,
+  [int] $VersionCode = 20,
   [switch] $Clean
 )
 
@@ -400,6 +400,7 @@ Write-Utf8NoBom (Join-Path $srcMain 'AndroidManifest.xml') @"
             android:exported="true"
             android:screenOrientation="sensorLandscape"
             android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustPan|stateHidden"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -427,6 +428,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
@@ -501,6 +503,24 @@ class MainActivity : Activity() {
                         "$code|${pi.versionName}"
                     } catch (e: Throwable) {
                         ""
+                    }
+                }
+
+                // The D-pad reaches the page as fake key events, so Android never opens the keyboard by itself
+                @JavascriptInterface
+                fun showKeyboard() {
+                    this@MainActivity.runOnUiThread {
+                        webView.requestFocus()
+                        val imm = this@MainActivity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                        imm.showSoftInput(webView, InputMethodManager.SHOW_FORCED)
+                    }
+                }
+
+                @JavascriptInterface
+                fun hideKeyboard() {
+                    this@MainActivity.runOnUiThread {
+                        val imm = this@MainActivity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                        imm.hideSoftInputFromWindow(webView.windowToken, 0)
                     }
                 }
 

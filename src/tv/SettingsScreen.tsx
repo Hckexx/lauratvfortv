@@ -445,6 +445,24 @@ export function SettingsScreen({
         </Row>
 
         <Row
+          label="Ask who's watching at launch"
+          hint="Off: the TV opens straight into the profile you used last."
+        >
+          <Chip
+            rowId="set-askprofile"
+            label="On"
+            selected={prefs.askProfile}
+            onPress={() => updatePlaybackPrefs({ askProfile: true })}
+          />
+          <Chip
+            rowId="set-askprofile"
+            label="Off"
+            selected={!prefs.askProfile}
+            onPress={() => updatePlaybackPrefs({ askProfile: false })}
+          />
+        </Row>
+
+        <Row
           label="Default subtitles (CC)"
           hint="Remembered across movies, series, and episodes."
         >

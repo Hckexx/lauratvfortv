@@ -3,6 +3,8 @@ type NativeBridge = {
   exitApp?: () => void;
   legacyStorage?: () => string;
   appVersion?: () => string;
+  showKeyboard?: () => void;
+  hideKeyboard?: () => void;
 };
 
 /** Installed versionCode / versionName straight from Android, or null outside the TV shell. */
@@ -53,6 +55,26 @@ export function migrateLegacyStorage(): void {
         window.localStorage.setItem(key, data[key] as string);
       }
     }
+  } catch {
+    // ignore
+  }
+}
+
+/** Open the Android on-screen keyboard for the focused text box (needs the native shell from 1.10.4 on). */
+export function showNativeKeyboard(): boolean {
+  try {
+    const b = bridge();
+    if (!b?.showKeyboard) return false;
+    b.showKeyboard();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function hideNativeKeyboard(): void {
+  try {
+    bridge()?.hideKeyboard?.();
   } catch {
     // ignore
   }

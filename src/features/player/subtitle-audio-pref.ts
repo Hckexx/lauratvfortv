@@ -16,6 +16,8 @@ export type PlaybackPrefs = {
   subtitleLang: SubtitleLang;
   autoPlayNext: boolean;
   autoFailover: boolean;
+  /** Show the "Who's watching?" screen at launch. Off = straight into the last used profile. */
+  askProfile: boolean;
   cursorSpeed: CursorSpeed;
   /** 2 = speeds are now relative to the screen width (old pixel speeds were far too fast) */
   cursorSpeedV?: number;
@@ -39,6 +41,7 @@ const DEFAULT_PREFS: PlaybackPrefs = {
   subtitleLang: 'en',
   autoPlayNext: true,
   autoFailover: false,
+  askProfile: true,
   cursorSpeed: 'normal',
   cursorSpeedV: 2,
   screensaverMinutes: 3,
