@@ -18,7 +18,7 @@
 param(
   [ValidateSet('release', 'debug')] [string] $Mode = 'release',
   [string] $Work = 'C:\ltv',
-  [int] $VersionCode = 24,
+  [int] $VersionCode = 25,
   [switch] $Clean
 )
 
@@ -94,6 +94,13 @@ try {
     Write-Host 'Installing npm dependencies...' -ForegroundColor Cyan
     npm install
     if ($LASTEXITCODE -ne 0) { throw 'npm install failed.' }
+  }
+
+  # Without .env the app is built with NO server settings: no update check, no active-user count, no watch time.
+  $envFile = Join-Path $root '.env'
+  $envText = if (Test-Path $envFile) { Get-Content $envFile -Raw } else { '' }
+  if ($envText -notmatch '(?m)^\s*VITE_RELEASES_SUPABASE_URL\s*=\s*\S+' -or $envText -notmatch '(?m)^\s*VITE_RELEASES_SUPABASE_ANON_KEY\s*=\s*\S+') {
+    throw "STOP: .env is missing or has no VITE_RELEASES_SUPABASE_URL / VITE_RELEASES_SUPABASE_ANON_KEY. Copy your .env into $root and build again (an APK built without it cannot check updates or report anything)."
   }
 
   Write-Host 'Running TypeScript check...' -ForegroundColor Cyan
