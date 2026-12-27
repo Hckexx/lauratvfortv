@@ -5,7 +5,7 @@ import {
   PROFILE_COLORS,
   useProfiles,
 } from '../features/profile/profiles';
-import { showNativeKeyboard } from './native-input';
+import { hideNativeKeyboard, showNativeKeyboard } from './native-input';
 import { getPlaybackPrefs } from '../features/player/subtitle-audio-pref';
 
 type Phase = 'splash' | 'profiles' | 'leaving' | 'done';
@@ -166,7 +166,11 @@ export function LaunchSplash({
 
   // Open the Fire TV keyboard as soon as the "Create profile" form appears.
   React.useEffect(() => {
-    if (!adding) return;
+    if (!adding) {
+      // The picker itself has no text box, so make sure no keyboard is left open.
+      hideNativeKeyboard();
+      return;
+    }
     const t1 = window.setTimeout(showNativeKeyboard, 350);
     return () => window.clearTimeout(t1);
   }, [adding]);
