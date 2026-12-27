@@ -39,6 +39,7 @@ import {
   removeContinueWatching,
   upsertContinueWatching,
 } from '../features/progress/storage';
+import { noteWatch } from './watchtime';
 import type { ContinueWatchingRecord } from '../features/progress/types';
 import type { AnimeAudio, ProviderId } from '../types/provider';
 
@@ -471,6 +472,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
 
       if (!fromBridge) setPaused(isPause);
       if (pos !== undefined) progress.current.pos = pos;
+      if (pos !== undefined && upd.kind === 'progress') noteWatch(pos);
       if (dur !== undefined) progress.current.dur = dur;
       if (!fromBridge && pos !== undefined && dur !== undefined && dur > 0) {
         setTimeView({ pos, dur });
