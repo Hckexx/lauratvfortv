@@ -357,6 +357,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
       mediaType: kind,
       title,
       posterPath: poster,
+      ...(route.backdrop ? { backdropPath: route.backdrop } : {}),
       providerId: activeId,
       updatedAt: Date.now(),
       ...(seasonNum !== undefined ? { season: seasonNum } : {}),
@@ -365,7 +366,7 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
       ...(progress.current.pos !== undefined ? { positionSeconds: progress.current.pos } : {}),
       ...(progress.current.dur !== undefined ? { durationSeconds: progress.current.dur } : {}),
     };
-  }, [activeId, episodeName, episodeNum, id, kind, poster, seasonNum, title]);
+  }, [activeId, episodeName, episodeNum, id, kind, poster, route.backdrop, seasonNum, title]);
 
   const persist = React.useCallback(async () => {
     const r = record();

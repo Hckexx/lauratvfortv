@@ -15,7 +15,7 @@ import {
 } from '../services/jikan';
 import { getContinueWatching } from '../features/progress/storage';
 import { getWatchlist } from '../services/storage/watchlist';
-import { dedupe, fromAnime, fromMedia, fromRecord, type TvItem } from './types';
+import { dedupe, fromAnime, fromMedia, fromRecord, tmdbBackdrop, type TvItem } from './types';
 import { getPosterUrl, getProfileUrl } from '../services/media-api/helpers';
 import type { MediaItem } from '../types/media';
 import { loadNewEpisodes, type NewEpCandidate } from '../features/watch/new-episodes';
@@ -65,6 +65,36 @@ export const useTitleLogo = (kind: 'movie' | 'tv' | 'mal', id: number) =>
         return getLogoUrl(imgs?.logos);
       } catch {
         return null;
+      }
+    },
+  });
+
+export const useTitleBackdrop = (kind: 'movie' | 'tv' | 'mal', id: number, enabled = true) =>
+  useQuery({
+    queryKey: ['backdrop', kind, id],
+    enabled: enabled && kind !== 'mal' && !!id,
+    staleTime: THIRTY_MIN * 2,
+    retry: 0,
+    queryFn: async (): Promise<{ backdrop: string | null; overview?: string; year?: string; rating?: number }> => {
+      try {
+        if (kind === 'movie') {
+          const d = await fetchMovieDetails(id);
+          return {
+            backdrop: tmdbBackdrop(d.backdrop_path),
+            overview: d.overview || undefined,
+            year: d.release_date?.slice(0, 4) || undefined,
+            rating: d.vote_average > 0 ? d.vote_average : undefined,
+          };
+        }
+        const d = await fetchTVDetails(id);
+        return {
+          backdrop: tmdbBackdrop(d.backdrop_path),
+          overview: d.overview || undefined,
+          year: d.first_air_date?.slice(0, 4) || undefined,
+          rating: d.vote_average > 0 ? d.vote_average : undefined,
+        };
+      } catch {
+        return { backdrop: null };
       }
     },
   });
@@ -120,7 +150,48 @@ export const continueRow: RowDef = {
   title: 'Continue watching',
   volatile: true,
   removable: 'continue',
-  load: async () => (await getContinueWatching()).map(fromRecord),
+  load: async () => {
+    const items = (await getContinueWatching()).map(fromRecord);
+    const missing = items.filter((it) => !it.backdrop && it.kind !== 'mal').slice(0, 10);
+    if (!missing.length) return items;
+    const enriched = new Map<string, { backdrop: string | null; overview?: string; year?: string; rating?: number }>();
+    await Promise.all(
+      missing.map(async (it) => {
+        try {
+          if (it.kind === 'movie') {
+            const d = await fetchMovieDetails(it.id);
+            enriched.set(it.key, {
+              backdrop: tmdbBackdrop(d.backdrop_path),
+              overview: d.overview || undefined,
+              year: d.release_date?.slice(0, 4) || undefined,
+              rating: d.vote_average > 0 ? d.vote_average : undefined,
+            });
+          } else {
+            const d = await fetchTVDetails(it.id);
+            enriched.set(it.key, {
+              backdrop: tmdbBackdrop(d.backdrop_path),
+              overview: d.overview || undefined,
+              year: d.first_air_date?.slice(0, 4) || undefined,
+              rating: d.vote_average > 0 ? d.vote_average : undefined,
+            });
+          }
+        } catch {
+          // keep fallback poster if details fetch fails
+        }
+      }),
+    );
+    return items.map((it) => {
+      const extra = enriched.get(it.key);
+      if (!extra) return it;
+      return {
+        ...it,
+        backdrop: extra.backdrop ?? it.backdrop,
+        overview: it.overview ?? extra.overview,
+        year: it.year ?? extra.year,
+        rating: it.rating ?? extra.rating,
+      };
+    });
+  },
 };
 
 export const listRow: RowDef = {

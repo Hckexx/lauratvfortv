@@ -1,6 +1,6 @@
 import React from 'react';
 import { useBackHandler } from './nav';
-import { nativeTap, showNativeKeyboard } from './native-input';
+import { nativeTap, openInputKeyboard } from './native-input';
 import { usePlaybackPrefs, type CursorSpeed } from '../features/player/subtitle-audio-pref';
 
 type CursorContextValue = {
@@ -417,9 +417,12 @@ export function TvCursorProvider({ children }: { children: React.ReactNode }) {
           setTimeout(() => setClicking(false), 140);
           const hit = document.elementFromPoint(x, y) as HTMLElement | null;
           if (hit && hit.tagName !== 'IFRAME') {
-            hit.focus?.();
-            hit.click?.();
-            if (hit.tagName === 'INPUT' || hit.tagName === 'TEXTAREA') showNativeKeyboard();
+            if (hit.tagName === 'INPUT' || hit.tagName === 'TEXTAREA') {
+              openInputKeyboard(hit as HTMLInputElement | HTMLTextAreaElement);
+            } else {
+              hit.focus?.();
+              hit.click?.();
+            }
           } else {
             const fx = x / window.innerWidth;
             const fy = y / window.innerHeight;
@@ -431,16 +434,19 @@ export function TvCursorProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      // OK on a focused text box: the D-pad bridge sends a fake key, so Android never opens the keyboard
-      // by itself. Ask the native shell to show it.
-      if (e.key === 'Enter' && !isInput && !e.isTrusted) {
-        const box = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
-        if (box && (box.tagName === 'INPUT' || box.tagName === 'TEXTAREA') && !box.readOnly) {
-          e.preventDefault();
-          box.focus();
-          showNativeKeyboard();
-          return;
-        }
+      // OK on a focused text box: the D-pad bridge sends a synthetic Enter, so Android never opens
+      // the keyboard by itself. Trigger a real touch tap on the box and keep DOM focus pinned.
+      const activeEl = document.activeElement as HTMLElement | null;
+      const focusedInput = (isInput ? target : activeEl) as HTMLInputElement | HTMLTextAreaElement | null;
+      const onTextBox =
+        !!focusedInput &&
+        (focusedInput.tagName === 'INPUT' || focusedInput.tagName === 'TEXTAREA') &&
+        !focusedInput.readOnly &&
+        !focusedInput.disabled;
+      if (e.key === 'Enter' && !e.isTrusted && onTextBox && focusedInput) {
+        e.preventDefault();
+        openInputKeyboard(focusedInput);
+        return;
       }
 
       // Synthetic Enter from Android TV D-pad bridge activates the focused control

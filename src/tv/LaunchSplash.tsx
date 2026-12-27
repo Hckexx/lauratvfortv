@@ -5,7 +5,7 @@ import {
   PROFILE_COLORS,
   useProfiles,
 } from '../features/profile/profiles';
-import { hideNativeKeyboard, showNativeKeyboard } from './native-input';
+import { hideNativeKeyboard, openInputKeyboard } from './native-input';
 import { getPlaybackPrefs } from '../features/player/subtitle-audio-pref';
 
 type Phase = 'splash' | 'profiles' | 'leaving' | 'done';
@@ -124,6 +124,7 @@ export function LaunchSplash({
   const [name, setName] = React.useState('');
   const [color, setColor] = React.useState<string>(PROFILE_COLORS[1]);
   const chimedRef = React.useRef(false);
+  const nameInputRef = React.useRef<HTMLInputElement>(null);
 
   const advanceToProfiles = React.useCallback(() => {
     setSplashFading(true);
@@ -164,14 +165,17 @@ export function LaunchSplash({
     }, 280);
   }, [onEnter]);
 
-  // Open the Fire TV keyboard as soon as the "Create profile" form appears.
+  // Focus the name input and open the TV keyboard as soon as "Create profile" appears.
   React.useEffect(() => {
     if (!adding) {
       // The picker itself has no text box, so make sure no keyboard is left open.
       hideNativeKeyboard();
       return;
     }
-    const t1 = window.setTimeout(showNativeKeyboard, 350);
+    nameInputRef.current?.focus({ preventScroll: true });
+    const t1 = window.setTimeout(() => {
+      if (nameInputRef.current) openInputKeyboard(nameInputRef.current);
+    }, 300);
     return () => window.clearTimeout(t1);
   }, [adding]);
 
@@ -279,8 +283,11 @@ export function LaunchSplash({
             </div>
 
             <input
+              ref={nameInputRef}
               type="text"
               autoFocus
+              autoComplete="off"
+              enterKeyHint="done"
               data-focusable="true"
               data-row-id="launch-prof-name"
               data-zone="modal"
@@ -290,8 +297,9 @@ export function LaunchSplash({
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') setAdding(false);
+                if (e.key === 'Enter' && e.isTrusted && name.trim()) add();
               }}
-              className="w-full h-11 px-4 rounded-full bg-white/[0.07] text-white text-[14px] ring-1 ring-white/15 focus:ring-2 focus:ring-[var(--lt-accent)] outline-none text-center"
+              className="w-full h-11 px-4 rounded-full bg-white/[0.07] text-white text-[14px] ring-1 ring-white/15 focus:ring-2 focus:ring-[var(--lt-accent)] focus:bg-white/[0.12] outline-none text-center"
             />
 
             <div className="flex items-center justify-center gap-3">

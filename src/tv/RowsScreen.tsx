@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button, FadeBottom, Meta, Poster, Scrim, WideCard } from './components';
 import { Focusable, recalledFocus } from './focus';
 import { useBackHandler, useNav } from './nav';
-import { useTitleLogo, type RowDef } from './data';
+import { useTitleBackdrop, useTitleLogo, type RowDef } from './data';
 import type { TvItem } from './types';
 import { removeContinueWatching } from '../features/progress/storage';
 import {
@@ -304,7 +304,6 @@ export function Hero({
 }) {
   const nav = useNav();
   const [item, setItem] = React.useState<TvItem | null>(null);
-  const [prevBg, setPrevBg] = React.useState<string | null>(null);
   const [currBg, setCurrBg] = React.useState<string | null>(null);
   const [currReady, setCurrReady] = React.useState(true);
   const [logoFailed, setLogoFailed] = React.useState(false);
@@ -335,8 +334,28 @@ export function Hero({
     return () => clearInterval(t);
   }, [rotate, pool]);
 
-  const shown = item ?? initial;
+  const rawShown = item ?? initial;
+  const needsBackdrop = !!rawShown && !rawShown.backdrop && rawShown.kind !== 'mal';
+  const backdropQuery = useTitleBackdrop(
+    rawShown?.kind ?? 'movie',
+    rawShown?.id ?? 0,
+    needsBackdrop,
+  );
+  const fetchedArt = needsBackdrop ? backdropQuery.data : undefined;
+  const shown = React.useMemo(() => {
+    if (!rawShown) return null;
+    if (!fetchedArt) return rawShown;
+    return {
+      ...rawShown,
+      backdrop: fetchedArt.backdrop ?? rawShown.backdrop,
+      overview: rawShown.overview ?? fetchedArt.overview,
+      year: rawShown.year ?? fetchedArt.year,
+      rating: rawShown.rating ?? fetchedArt.rating,
+    };
+  }, [rawShown, fetchedArt]);
+
   const nextBg = shown?.backdrop ?? shown?.poster ?? null;
+  const hasBackdrop = !!shown?.backdrop;
   const logoQuery = useTitleLogo(shown?.kind ?? 'movie', shown?.id ?? 0);
   const logoUrl = shown && shown.kind !== 'mal' ? logoQuery.data ?? null : null;
 
@@ -345,8 +364,7 @@ export function Hero({
   }, [shown?.key]);
 
   React.useEffect(() => {
-    if (!nextBg || nextBg === currBg) return;
-    setPrevBg(currBg);
+    if (nextBg === currBg) return;
     setCurrBg(nextBg);
     setCurrReady(false);
   }, [nextBg, currBg]);
@@ -376,15 +394,6 @@ export function Hero({
 
   return (
     <div className="relative h-[44vh] min-h-[220px] max-h-[348px] shrink-0 bg-[#0b0d13] overflow-hidden">
-      {prevBg ? (
-        <img
-          src={prevBg}
-          alt=""
-          aria-hidden="true"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-top"
-        />
-      ) : null}
       {currBg ? (
         <img
           key={currBg}
@@ -394,8 +403,8 @@ export function Hero({
           decoding="async"
           onLoad={() => setCurrReady(true)}
           className={`absolute inset-0 w-full h-full object-cover object-top transition-opacity duration-300 ease-out ${
-            currReady ? 'opacity-100' : 'opacity-0'
-          } ${!shown?.backdrop ? 'left-[50%] w-[50%] opacity-55' : ''}`}
+            currReady ? (hasBackdrop ? 'opacity-100' : 'opacity-40') : 'opacity-0'
+          }`}
         />
       ) : null}
 

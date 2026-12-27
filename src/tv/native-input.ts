@@ -79,3 +79,40 @@ export function hideNativeKeyboard(): void {
     // ignore
   }
 }
+
+/**
+ * Opens the TV on-screen keyboard for a text input without losing DOM focus.
+ * Uses a real touchscreen tap on the input bounds so Chromium creates a valid InputConnection,
+ * and falls back to showNativeKeyboard() only when native tap isn't available (avoids older
+ * shells calling requestFocusFromTouch() which can drop input focus).
+ */
+export function openInputKeyboard(box: HTMLInputElement | HTMLTextAreaElement): void {
+  box.focus({ preventScroll: true });
+  const r = box.getBoundingClientRect();
+  const canTap =
+    hasNativeTap() &&
+    r.width > 2 &&
+    r.height > 2 &&
+    typeof window !== 'undefined' &&
+    window.innerWidth > 0 &&
+    window.innerHeight > 0;
+
+  if (canTap) {
+    const fx = (r.left + r.width / 2) / window.innerWidth;
+    const fy = (r.top + r.height / 2) / window.innerHeight;
+    void nativeTap(fx, fy);
+    window.setTimeout(() => {
+      if (box.isConnected && document.activeElement !== box) {
+        box.focus({ preventScroll: true });
+      }
+    }, 180);
+    return;
+  }
+
+  showNativeKeyboard();
+  window.setTimeout(() => {
+    if (box.isConnected && document.activeElement !== box) {
+      box.focus({ preventScroll: true });
+    }
+  }, 120);
+}

@@ -510,20 +510,17 @@ class MainActivity : Activity() {
                 @JavascriptInterface
                 fun showKeyboard() {
                     this@MainActivity.runOnUiThread {
-                        webView.isFocusable = true
-                        webView.isFocusableInTouchMode = true
-                        webView.requestFocusFromTouch()
-                        webView.requestFocus()
+                        if (!webView.hasFocus()) {
+                            webView.requestFocus()
+                        }
                         val imm = this@MainActivity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-                        imm.showSoftInput(webView, InputMethodManager.SHOW_FORCED)
-                        // Some Fire TV builds ignore the first request while focus is still moving, so ask again.
+                        imm.showSoftInput(webView, InputMethodManager.SHOW_IMPLICIT)
+                        // Some Fire TV builds ignore the first request while focus settles, so retry once without toggling closed.
                         webView.postDelayed({
                             if (!imm.isActive(webView)) {
-                                imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0)
-                            } else {
                                 imm.showSoftInput(webView, InputMethodManager.SHOW_FORCED)
                             }
-                        }, 250)
+                        }, 200)
                     }
                 }
 
@@ -535,10 +532,11 @@ class MainActivity : Activity() {
                     }
                 }
 
-                // Real touch tap at a fraction of the screen (reaches inside cross-origin player iframes)
+                // Real touch tap at a fraction of the screen (reaches inside cross-origin player iframes & activates WebView IME)
                 @JavascriptInterface
                 fun tap(fx: Double, fy: Double) {
                     this@MainActivity.runOnUiThread {
+                        if (webView.width <= 0 || webView.height <= 0) return@runOnUiThread
                         val x = (fx * webView.width).toFloat()
                         val y = (fy * webView.height).toFloat()
                         val t = SystemClock.uptimeMillis()

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Focusable } from './focus';
 import { useBackHandler } from './nav';
-import { showNativeKeyboard } from './native-input';
+import { hideNativeKeyboard, openInputKeyboard } from './native-input';
 import {
   DEFAULT_PROFILE_ID,
   PROFILE_COLORS,
@@ -21,11 +21,18 @@ export function ProfileModal({
   const { profiles, activeId, canAdd, switchProfile, createProfile, deleteProfile } = useProfiles();
   const [adding, setAdding] = React.useState(false);
   const [name, setName] = React.useState('');
+  const nameInputRef = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => {
-    if (!adding) return;
-    const t = window.setTimeout(showNativeKeyboard, 350);
+    if (!adding) {
+      if (open) hideNativeKeyboard();
+      return;
+    }
+    nameInputRef.current?.focus({ preventScroll: true });
+    const t = window.setTimeout(() => {
+      if (nameInputRef.current) openInputKeyboard(nameInputRef.current);
+    }, 300);
     return () => window.clearTimeout(t);
-  }, [adding]);
+  }, [adding, open]);
   const [color, setColor] = React.useState<string>(PROFILE_COLORS[1]);
   const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
 
@@ -110,8 +117,11 @@ export function ProfileModal({
                 Profile name
               </label>
               <input
+                ref={nameInputRef}
                 type="text"
                 autoFocus
+                autoComplete="off"
+                enterKeyHint="done"
                 data-focusable="true"
                 data-row-id="prof-name"
                 data-zone="modal"
@@ -119,7 +129,11 @@ export function ProfileModal({
                 value={name}
                 placeholder="Kids, Alex, Mom… (press OK to type)"
                 onChange={(e) => setName(e.target.value)}
-                className="w-full h-10 px-4 rounded-xl bg-white/[0.07] text-white text-[13.5px] ring-1 ring-white/12 focus:ring-2 focus:ring-[var(--lt-accent)] outline-none"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setAdding(false);
+                  if (e.key === 'Enter' && e.isTrusted && name.trim()) add();
+                }}
+                className="w-full h-10 px-4 rounded-xl bg-white/[0.07] text-white text-[13.5px] ring-1 ring-white/12 focus:ring-2 focus:ring-[var(--lt-accent)] focus:bg-white/[0.12] outline-none"
               />
             </div>
 

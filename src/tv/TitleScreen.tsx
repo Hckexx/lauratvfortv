@@ -180,6 +180,7 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
         id,
         title: info.title,
         poster: info.poster,
+        backdrop: info.backdrop,
         season: s,
         episode: e,
         episodeName: name,
@@ -259,8 +260,10 @@ export function TitleScreen({ kind, id }: { kind: Kind; id: number }) {
             src={(info.backdrop ?? info.poster)!}
             alt={info.title}
             referrerPolicy="no-referrer"
-            className={`absolute top-0 left-0 right-0 w-full h-full object-cover object-top transition-opacity duration-500 ${
-              previewReady ? 'opacity-0' : !info.backdrop ? 'left-[52%] w-[48%] opacity-45' : 'opacity-100'
+            className={`absolute top-0 h-full object-cover object-top transition-opacity duration-500 ${
+              info.backdrop
+                ? `left-0 right-0 w-full ${previewReady ? 'opacity-0' : 'opacity-100'}`
+                : `right-0 w-[46%] ${previewReady ? 'opacity-0' : 'opacity-45'}`
             }`}
           />
         ) : null}
