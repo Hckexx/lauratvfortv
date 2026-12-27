@@ -465,7 +465,6 @@ export function TvCursorProvider({ children }: { children: React.ReactNode }) {
 
       if (spatialNavigationPaused) return;
       if (isInput && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
-      if (activeEl?.dataset.scrub === 'true' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
 
       if (e.key === 'ArrowLeft') {
         if (moveSpatialFocus('left')) e.preventDefault();
