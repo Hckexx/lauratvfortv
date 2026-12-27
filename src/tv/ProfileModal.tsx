@@ -1,6 +1,7 @@
 import React from 'react';
 import { Focusable } from './focus';
 import { useBackHandler } from './nav';
+import { showNativeKeyboard } from './native-input';
 import {
   DEFAULT_PROFILE_ID,
   PROFILE_COLORS,
@@ -20,6 +21,11 @@ export function ProfileModal({
   const { profiles, activeId, canAdd, switchProfile, createProfile, deleteProfile } = useProfiles();
   const [adding, setAdding] = React.useState(false);
   const [name, setName] = React.useState('');
+  React.useEffect(() => {
+    if (!adding) return;
+    const t = window.setTimeout(showNativeKeyboard, 350);
+    return () => window.clearTimeout(t);
+  }, [adding]);
   const [color, setColor] = React.useState<string>(PROFILE_COLORS[1]);
   const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
 

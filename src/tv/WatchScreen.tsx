@@ -1082,6 +1082,16 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                     small
                     rowId="wm-actions"
                     zone="modal"
+                    label={tvCursor.enabled ? 'Pointer Off' : 'Pointer'}
+                    onPress={() => {
+                      setMenuOpen(false);
+                      tvCursor.toggle();
+                    }}
+                  />
+                  <Button
+                    small
+                    rowId="wm-actions"
+                    zone="modal"
                     label="10s  ››"
                     onPress={() => stepSeek(1, 10)}
                   />
@@ -1115,17 +1125,6 @@ export function WatchScreen({ route }: { route: WatchRoute }) {
                     onPress={() => {
                       sendCmd('audio');
                       setMenuOpen(false);
-                    }}
-                  />
-                  <span aria-hidden="true" className="w-px h-6 bg-white/15 mx-2 mb-1.5" />
-                  <Button
-                    small
-                    rowId="wm-actions"
-                    zone="modal"
-                    label={tvCursor.enabled ? 'Pointer Off' : 'Pointer'}
-                    onPress={() => {
-                      setMenuOpen(false);
-                      tvCursor.toggle();
                     }}
                   />
                   <Button small rowId="wm-actions" zone="modal" label="Reload" onPress={reload} />

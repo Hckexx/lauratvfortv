@@ -5,6 +5,7 @@ import {
   PROFILE_COLORS,
   useProfiles,
 } from '../features/profile/profiles';
+import { showNativeKeyboard } from './native-input';
 import { getPlaybackPrefs } from '../features/player/subtitle-audio-pref';
 
 type Phase = 'splash' | 'profiles' | 'leaving' | 'done';
@@ -162,6 +163,13 @@ export function LaunchSplash({
       onEnter();
     }, 280);
   }, [onEnter]);
+
+  // Open the Fire TV keyboard as soon as the "Create profile" form appears.
+  React.useEffect(() => {
+    if (!adding) return;
+    const t1 = window.setTimeout(showNativeKeyboard, 350);
+    return () => window.clearTimeout(t1);
+  }, [adding]);
 
   // "Ask who's watching" is off in Settings: go straight into the last used profile.
   React.useEffect(() => {

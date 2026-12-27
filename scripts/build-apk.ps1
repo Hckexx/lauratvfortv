@@ -18,7 +18,7 @@
 param(
   [ValidateSet('release', 'debug')] [string] $Mode = 'release',
   [string] $Work = 'C:\ltv',
-  [int] $VersionCode = 20,
+  [int] $VersionCode = 21,
   [switch] $Clean
 )
 
@@ -510,9 +510,20 @@ class MainActivity : Activity() {
                 @JavascriptInterface
                 fun showKeyboard() {
                     this@MainActivity.runOnUiThread {
+                        webView.isFocusable = true
+                        webView.isFocusableInTouchMode = true
+                        webView.requestFocusFromTouch()
                         webView.requestFocus()
                         val imm = this@MainActivity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                         imm.showSoftInput(webView, InputMethodManager.SHOW_FORCED)
+                        // Some Fire TV builds ignore the first request while focus is still moving, so ask again.
+                        webView.postDelayed({
+                            if (!imm.isActive(webView)) {
+                                imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0)
+                            } else {
+                                imm.showSoftInput(webView, InputMethodManager.SHOW_FORCED)
+                            }
+                        }, 250)
                     }
                 }
 
