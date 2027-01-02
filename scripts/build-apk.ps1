@@ -18,7 +18,7 @@
 param(
   [ValidateSet('release', 'debug')] [string] $Mode = 'release',
   [string] $Work = 'C:\ltv',
-  [int] $VersionCode = 25,
+  [int] $VersionCode = 26,
   [switch] $Clean
 )
 
@@ -425,12 +425,18 @@ package `in`.lauratv.tv
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Color
 import android.os.Bundle
 import android.os.Build
 import android.os.SystemClock
+import android.text.InputFilter
+import android.text.InputType
+import android.view.Gravity
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -527,6 +533,64 @@ class MainActivity : Activity() {
                             if (!imm.isActive(webView)) {
                                 imm.showSoftInput(webView, InputMethodManager.SHOW_FORCED)
                             }
+                        }, 200)
+                    }
+                }
+
+                // A native text box. The WebView keyboard is unreliable with a D-pad remote, so the page asks
+                // Android for the text instead and gets the answer back through __nativeTextResult.
+                @JavascriptInterface
+                fun promptText(requestId: String, title: String, initial: String, hintText: String, maxLen: Int, kind: String) {
+                    this@MainActivity.runOnUiThread {
+                        val pad = (24 * resources.displayMetrics.density).toInt()
+                        val input = EditText(this@MainActivity).apply {
+                            setText(initial)
+                            setSelection(text.length)
+                            hint = hintText
+                            setSingleLine(true)
+                            inputType = when (kind) {
+                                "password" -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                                "number" -> InputType.TYPE_CLASS_NUMBER
+                                "url" -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                                "search" -> InputType.TYPE_CLASS_TEXT
+                                else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+                            }
+                            imeOptions = EditorInfo.IME_ACTION_DONE
+                            if (maxLen > 0) filters = arrayOf(InputFilter.LengthFilter(maxLen))
+                            textSize = 22f
+                            gravity = Gravity.START
+                        }
+                        val box = FrameLayout(this@MainActivity).apply {
+                            setPadding(pad, pad / 2, pad, 0)
+                            addView(input, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                        }
+                        var answered = false
+                        fun answer(text: String?) {
+                            if (answered) return
+                            answered = true
+                            val js = if (text == null) "null" else JSONObject.quote(text)
+                            webView.evaluateJavascript("window.__nativeTextResult && window.__nativeTextResult(" + JSONObject.quote(requestId) + "," + js + ")", null)
+                        }
+                        val dialog = AlertDialog.Builder(this@MainActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                            .setTitle(title)
+                            .setView(box)
+                            .setPositiveButton("OK") { _, _ -> answer(input.text.toString()) }
+                            .setNegativeButton("Cancel") { _, _ -> answer(null) }
+                            .setOnDismissListener { answer(null) }
+                            .create()
+                        input.setOnEditorActionListener { _, actionId, _ ->
+                            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_SEARCH) {
+                                answer(input.text.toString())
+                                dialog.dismiss()
+                                true
+                            } else false
+                        }
+                        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+                        dialog.show()
+                        input.requestFocus()
+                        input.postDelayed({
+                            val imm = this@MainActivity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                            imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
                         }, 200)
                     }
                 }

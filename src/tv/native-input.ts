@@ -5,6 +5,7 @@ type NativeBridge = {
   appVersion?: () => string;
   showKeyboard?: () => void;
   hideKeyboard?: () => void;
+  promptText?: (id: string, title: string, initial: string, hint: string, maxLen: number, kind: string) => void;
 };
 
 /** Installed versionCode / versionName straight from Android, or null outside the TV shell. */
@@ -80,13 +81,80 @@ export function hideNativeKeyboard(): void {
   }
 }
 
+/** True when the shell can show its own native text box (from TV 1.12.0). */
+export function hasNativePrompt(): boolean {
+  return typeof bridge()?.promptText === 'function';
+}
+
+const pending = new Map<string, (text: string | null) => void>();
+let promptSeq = 0;
+let promptOpen = false;
+
+if (typeof window !== 'undefined') {
+  (window as unknown as { __nativeTextResult?: (id: string, text: string | null) => void }).__nativeTextResult = (id, text) => {
+    const done = pending.get(id);
+    pending.delete(id);
+    done?.(text);
+  };
+}
+
+/** Asks Android for a line of text in a native dialog. Resolves null when cancelled or unavailable. */
+export function promptNativeText(opts: { title: string; initial?: string; hint?: string; maxLength?: number; kind?: string }): Promise<string | null> {
+  const b = bridge();
+  if (!b?.promptText) return Promise.resolve(null);
+  const id = `p${++promptSeq}`;
+  return new Promise((resolve) => {
+    pending.set(id, resolve);
+    try {
+      b.promptText!(id, opts.title, opts.initial ?? '', opts.hint ?? '', opts.maxLength ?? 0, opts.kind ?? 'text');
+    } catch {
+      pending.delete(id);
+      resolve(null);
+    }
+  });
+}
+
+function setNativeValue(box: HTMLInputElement | HTMLTextAreaElement, text: string): void {
+  const proto = box instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  // React tracks the value itself, so go through the real setter and then fire a normal input event.
+  Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(box, text);
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/**
+ * Edits a text box on the TV. With the 1.12.0 shell this opens a native Android text dialog, which
+ * works with any remote. Older shells fall back to tapping the box so the WebView keyboard opens.
+ */
+export function openInputKeyboard(box: HTMLInputElement | HTMLTextAreaElement): void {
+  if (hasNativePrompt()) {
+    if (promptOpen) return;
+    promptOpen = true;
+    const label =
+      box.getAttribute('aria-label') || box.getAttribute('placeholder') || box.name || 'Type here';
+    const kind = box instanceof HTMLInputElement ? box.type : 'text';
+    void promptNativeText({
+      title: label,
+      initial: box.value,
+      hint: box.getAttribute('placeholder') ?? '',
+      maxLength: box.maxLength > 0 ? box.maxLength : 0,
+      kind,
+    }).then((text) => {
+      promptOpen = false;
+      if (text !== null && box.isConnected) setNativeValue(box, text);
+      if (box.isConnected) box.focus({ preventScroll: true });
+    });
+    return;
+  }
+  openWebViewKeyboard(box);
+}
+
 /**
  * Opens the TV on-screen keyboard for a text input without losing DOM focus.
  * Uses a real touchscreen tap on the input bounds so Chromium creates a valid InputConnection,
  * and falls back to showNativeKeyboard() only when native tap isn't available (avoids older
  * shells calling requestFocusFromTouch() which can drop input focus).
  */
-export function openInputKeyboard(box: HTMLInputElement | HTMLTextAreaElement): void {
+function openWebViewKeyboard(box: HTMLInputElement | HTMLTextAreaElement): void {
   box.focus({ preventScroll: true });
   const r = box.getBoundingClientRect();
   const canTap =
